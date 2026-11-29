@@ -183,6 +183,7 @@
   @media(max-width:600px){.modal.wide.inventory-panel .inventory-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;min-height:0}.modal.wide.inventory-panel .equip-section{grid-row:auto}.modal.wide.inventory-panel .equip-grid{grid-template-rows:repeat(4,58px)}.modal.wide.inventory-panel .bag.cleanbag{grid-template-rows:repeat(3,40px);flex:none}.modal.wide.inventory-panel .stats.compact div{font-size:12px}.modal.wide.inventory-panel .stats.compact .stat-pair,.modal.wide.inventory-panel .stats.compact .stat-general{gap:0 6px}}
     #account-screen{position:absolute;inset:0;z-index:20000;background:#0d1219ed;display:grid;place-items:center;padding:12px;overflow:auto}
   #account-screen[hidden]{display:none}
+  .lab-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:14px;text-align:left;max-height:58vh;overflow:auto;padding:5px}.lab-grid label{display:block;color:#d9e3ed;font-size:12px;margin:6px 0}.lab-grid select,.lab-grid input[type=number],.lab-grid textarea{box-sizing:border-box;width:100%;background:#10151c;color:#e8e2d4;border:1px solid #54606a;padding:6px;margin-top:3px}.lab-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}.lab-grid p{font-size:12px}.lab-grid textarea[hidden]{display:none}@media(max-width:600px){.lab-grid{grid-template-columns:1fr;max-height:48vh}}
   #account-screen button[hidden],#guest-explain[hidden],#account-form[hidden]{display:none}
   #account-guest{background:#344a3c;border-color:#789581;color:#f1f3ea}
   #overlay:has(.inventory-panel){backdrop-filter:none;background:#080b0d66}
@@ -223,7 +224,7 @@
         <button id="account-recover" type="button">Recuperar contraseña</button>
         <button id="account-resend" type="button">Reenviar correo de confirmación</button>
       </form>
-      <button id="account-guest" type="button">Jugar sin cuenta</button><p id="guest-explain">Modo individual: tu progreso se guarda en este navegador. Para jugar en grupo, iniciá sesión.</p><button id="account-signout" type="button" hidden>Cerrar sesión</button>
+      <button id="account-guest" type="button">Jugar sin cuenta</button><button id="account-lab" type="button">Modo tester</button><p id="guest-explain">Modo individual: tu progreso se guarda en este navegador. Para jugar en grupo, iniciá sesión.</p><button id="account-signout" type="button" hidden>Cerrar sesión</button>
       <p id="account-message" role="status" aria-live="polite"></p>
     </div>
   </div><div id="save-status" hidden role="status"></div><div id="item-tip" hidden></div><div id="drop-menu" hidden></div>
@@ -310,7 +311,7 @@
     for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=35+Math.random()*110;
       particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.35+Math.random()*.35,max:.7,color,size:3+Math.random()*3});}
   }
-  function hit(e,d,c,element){if(!Number.isFinite(d)||d<=0)return;if(labMode&&e.dummy){labRecord(d,element);e.lastHit=elapsed;e.hp=Math.max(1,e.hp-d);spawnBurst(e.x,e.y,element?ELEMS[element].c:'#a8e8d0',6);return;}if(coopMode&&!coopHost){if(e.netId&&coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,enemy:e.netId,damage:d});spawnBurst(e.x,e.y,'#a8e8d0',4);return;}sfx(c?'crit':'hit');e.hp-=d*(1+(e.weaken>0?e.weakenFactor||0:0));spawnBurst(e.x,e.y,c?'#f2dca0':element?ELEMS[element].c:'#a8e8d0',c?12:6);}
+  function hit(e,d,c,element){if(!Number.isFinite(d)||d<=0)return;if(labMode&&e.dummy){d*=1+(e.weaken>0?e.weakenFactor||0:0);labRecord(d,element);e.lastHit=elapsed;e.hp=Math.max(1,e.hp-d);spawnBurst(e.x,e.y,element?ELEMS[element].c:'#a8e8d0',6);return;}if(coopMode&&!coopHost){if(e.netId&&coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,enemy:e.netId,damage:d});spawnBurst(e.x,e.y,'#a8e8d0',4);return;}sfx(c?'crit':'hit');e.hp-=d*(1+(e.weaken>0?e.weakenFactor||0:0));spawnBurst(e.x,e.y,c?'#f2dca0':element?ELEMS[element].c:'#a8e8d0',c?12:6);}
   function killCheck(){
     if(labMode||coopMode&&!coopHost)return;
     const dead=enemies.filter(e=>e.hp<=0);if(!dead.length)return;
@@ -422,7 +423,7 @@
       if(a.kind==='dash'){moveP(dx*a.range,dy*a.range);player.invuln=Math.max(player.invuln,a.invuln||0);}
     }else if(a.kind==='shield'){player.shield=Math.max(player.shield,a.shield*spellScale(a));player.shieldT=Math.max(player.shieldT||0,a.shieldTime);player.thorns=a.thorns;spellPulse(x,y,45,col,'shield');if(labMode)labLog.unshift('Escudo: '+Math.round(player.shield)+' PV');}
     else if(a.kind==='wall'){const t=target||spellTarget(a);spellWalls.push({a,x:t.x,y:t.y,ang:Math.atan2(t.y-y,t.x-x)+Math.PI/2,life:a.duration,hit:new Set()});spellPulse(t.x,t.y,a.radius,col,'wall');}
-    else if(targetKinds.has(a.kind)){const t=target||spellTarget(a);addSpellZone(a,t.x,t.y);spellPulse(t.x,t.y,a.radius,col,a.kind);}
+    else if(targetKinds.has(a.kind)){const t=target||spellTarget(a);addSpellZone(a,t.x,t.y,a.kind,a.duration,damage+a.fieldDamage*spellScale(a));spellPulse(t.x,t.y,a.radius,col,a.kind);}
     killCheck();return true;
   }
   function explode(p){const a=p.spec||spellSpec(p.spell,learned[p.spell]||1);areaSpell(a,p.x,p.y,p.dmg);if(a.field>0)addSpellZone({...a,burn:0},p.x,p.y,'ground',a.field,a.fieldDamage*spellScale(a));}
@@ -431,15 +432,15 @@
       const a=z.a;if(z.kind==='vortex'){z.x=clamp(z.x+z.dirX*a.speed*dt,70,W-70);z.y=clamp(z.y+z.dirY*a.speed*dt,85,H-65);if(!coopMode||coopHost)for(const e of enemies)if(Math.hypot(e.x-z.x,e.y-z.y)<=a.radius+e.r)displaceEnemy(e,z.x,z.y,-a.pull*dt);}
       z.life-=dt;z.next-=dt;
       while(z.next<=0&&z.ticks>0){z.next+=z.interval;z.ticks--;
-        if(z.kind==='heal'){if(Math.hypot(player.x-z.x,player.y-z.y)<=a.radius){const old=player.hp;heal(z.heal);if(a.shield){player.shield=Math.max(player.shield,a.shield*spellScale(a));player.shieldT=a.shieldTime;}if(labMode&&player.hp>old)labLog.unshift('Curación: +'+(player.hp-old).toFixed(1));}}
+        if(z.kind==='heal'){if(Math.hypot(player.x-z.x,player.y-z.y)<=a.radius){const old=player.hp;heal(z.heal);if(a.shield){player.shield=Math.max(player.shield,a.shield*spellScale(a));player.shieldT=a.shieldTime;}if(labMode&&player.hp>old){labLog.unshift('Curación: +'+(player.hp-old).toFixed(1));labLog=labLog.slice(0,8);}}}
         else{for(const e of enemies)if(Math.hypot(e.x-z.x,e.y-z.y)<=a.radius+e.r)spellEffect(e,a,z.x,z.y,z.damage);}
         spawnBurst(z.x,z.y,ELEMS[a.element].c,4);
       }
     }spellZones=spellZones.filter(z=>z.life>0||z.ticks>0);
-    for(const w of spellWalls){w.life-=dt;if(coopMode&&!coopHost)continue;for(const e of enemies){const dx=Math.cos(w.ang),dy=Math.sin(w.ang),p=(e.x-w.x)*dx+(e.y-w.y)*dy,q=(e.x-w.x)*(-dy)+(e.y-w.y)*dx;if(Math.abs(p)>w.a.radius+e.r||Math.abs(q)>e.r+12)continue;const side=q>=0?1:-1;const shift=(e.r+13-Math.abs(q))*side;e.x=clamp(e.x-dy*shift,70,W-70);e.y=clamp(e.y+dx*shift,85,H-65);if(!w.hit.has(e)){w.hit.add(e);spellEffect(e,w.a,w.x,w.y,spellDamage(w.a));}}}spellWalls=spellWalls.filter(w=>w.life>0);
+    for(const w of spellWalls){w.life-=dt;if(coopMode&&!coopHost)continue;for(const e of enemies){const dx=Math.cos(w.ang),dy=Math.sin(w.ang),p=(e.x-w.x)*dx+(e.y-w.y)*dy,q=(e.x-w.x)*(-dy)+(e.y-w.y)*dx;if(Math.abs(p)>w.a.radius+e.r||Math.abs(q)>e.r+12)continue;const side=q>=0?1:-1;const shift=(e.r+13-Math.abs(q))*side;e.x=clamp(e.x-dy*shift,70,W-70);e.y=clamp(e.y+dx*shift,85,H-65);if(e.dummy)e.returnAt=elapsed+1.1;if(!w.hit.has(e)){w.hit.add(e);spellEffect(e,w.a,w.x,w.y,spellDamage(w.a));}}}spellWalls=spellWalls.filter(w=>w.life>0);
     spellTexts=spellTexts.filter(t=>(t.life-=dt)>0);
   }
-  function modal(t,txt,opts,html){spellAim=null;hideDropMenu();dragItem=null;holdAtk=false;bowHold=0;if(menu==='inv')cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);hideTip();$('modal-controls').hidden=!!menu||t!=='Elementum';$('bottom').hidden=true;$('mdl').classList.toggle('wide',menu==='inv'||menu==='shop'||menu==='book'||menu==='pas');$('mdl').classList.toggle('inventory-panel',menu==='inv');
+  function modal(t,txt,opts,html){spellAim=null;hideDropMenu();dragItem=null;holdAtk=false;bowHold=0;if(menu==='inv')cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);hideTip();$('modal-controls').hidden=!!menu||t!=='Elementum';$('bottom').hidden=true;$('mdl').classList.toggle('wide',menu==='inv'||menu==='shop'||menu==='book'||menu==='pas'||menu==='lab');$('mdl').classList.toggle('inventory-panel',menu==='inv');
     $('modal-title').textContent=t;$('modal-text').textContent=txt;$('info').innerHTML=html||'';const c=$('choices');c.innerHTML='';
     for(const o of opts){const b=document.createElement('button');b.textContent=o.l;b.disabled=!!o.off;b.onclick=o.f;c.appendChild(b);}
     $('overlay').classList.remove('hidden');running=menu==='inv';bindTips();
@@ -580,9 +581,9 @@
   function press(code,rep){
     if((!cloudReady&&!guestMode&&!labMode)||entering||authBusy||!$('account-screen').hidden)return;
     const is=a=>BIND[a].includes(code);
-    if(labMode&&code==='t'&&!rep){labMenu();return;}
+    if(labMode&&code==='t'&&!rep){if(menu==='lab'){if(readLabFields())resume();}else labMenu();return;}
     if(labMode&&code==='f'&&!rep&&!menu){labReposition=true;note('Clic en el suelo para recolocar el muñeco');return;}
-    if(spellAim&&code==='escape'){spellAim=null;return;}
+    if(spellAim&&code==='escape'){spellAim=null;return;}if(menu==='lab'&&code==='escape'){if(readLabFields())resume();return;}
     if(menu==='death')return;
     if(menu==='inv'){if(!rep){if(is('inv')||is('pause'))resume();else if(is('book'))bookMenu();else if(is('passives'))passMenu();}return;}
     if(is('attack')&&running&&!menu&&!spellAim&&!fade.dir&&!rep){holdAtk=true;bowHold=0;if(WEAPONS[wpn].proj&&wpn!=='arco')attack();}   // arco: dispara al apretar; melee: ataca al soltar
@@ -715,7 +716,7 @@
     
   }
   function drawToast(){
-    if(TESTER){ctx.fillStyle='#e5483e';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText('MODO TESTER',W/2,40);}
+    if(TESTER&&!labMode){ctx.fillStyle='#e5483e';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText('MODO TESTER',W/2,40);}
     if(!toast||performance.now()>=toast.until)return;
     ctx.font='bold 14px system-ui';ctx.textAlign='center';const w=ctx.measureText(toast.txt).width+30;
     rect(W/2-w/2,70,w,30,'#171d23');ctx.strokeStyle='#e7bd72';ctx.lineWidth=2;ctx.strokeRect(W/2-w/2,70,w,30);ctx.fillStyle='#e7bd72';ctx.fillText(toast.txt,W/2,90);
@@ -992,7 +993,7 @@
     near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>n.id==='herrero'?Math.abs(player.x-n.interactX)<82&&player.y>=290&&player.y<345:Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
     if(!menu){if(zone==='dungeon')tryDoors(player.roll?player.roll.x:mx,player.roll?player.roll.y:my);else tryHub();}if(fade.dir)return;
     tickAttack(dt);tickSpellZones(dt);
-    if(zone==='dungeon'&&curRoom().type==='treasure'&&!curRoom().rewarded&&chestDistance()<24&&bag.length<BAG_MAX)openRewardChest();
+    if(!labMode&&zone==='dungeon'&&curRoom().type==='treasure'&&!curRoom().rewarded&&chestDistance()<24&&bag.length<BAG_MAX)openRewardChest();
     for(const e of enemies){
       e.phase+=dt*2;
       if(!coopMode||coopHost){
@@ -1015,7 +1016,7 @@
       p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
       const target=enemies.find(e=>e.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+(p.spell?10:4));
       const wall=p.x<42||p.x>W-42||p.y<42||p.y>H-35;
-      if(p.spell){if(p.spec&&['pierce','fan'].includes(p.spec.kind)){for(const e of enemies){if(p.pierce<=0)break;if(e.hp>0&&!p.seen.includes(e)&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+6){p.seen.push(e);spellEffect(e,p.spec,p.x,p.y,p.dmg);p.pierce--;}}if(!p.pierce||wall)p.life=0;}else if(target||wall||p.life<=0){explode(p);p.life=0;}}
+      if(p.spell){if(p.spec&&['pierce','fan'].includes(p.spec.kind)){for(const e of enemies){if(p.pierce<=0)break;if(e.hp>0&&!p.seen.includes(e.netId||e)&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+6){p.seen.push(e.netId||e);spellEffect(e,p.spec,p.x,p.y,p.dmg);p.pierce--;}}if(!p.pierce||wall)p.life=0;}else if(target||wall||p.life<=0){explode(p);p.life=0;}}
       else if(target&&p.life>0){hit(target,p.dmg,p.c,p.element);p.life=0;}
       else if(zone==='dungeon'&&wall)p.life=0;
     }
@@ -1163,7 +1164,7 @@
     const k=e.key.toLowerCase();
     if(!$('account-screen').hidden||e.target?.closest?.('input,textarea,form'))return;
     if(menu==='inv'){if(['tab','i','escape','k','u'].includes(k)){e.preventDefault();press(k,e.repeat);}return;}
-    if(e.target?.closest?.('button'))return;
+    if(e.target?.closest?.('button')&&!(labMode&&['t','escape'].includes(k)))return;
     if(['tab',' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
     keys[k]=true;press(k,e.repeat);
   });
@@ -1205,10 +1206,10 @@
   }
   function showAccount(message,logged=false){
     running=false;menu='account';cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);
-    $('account-screen').hidden=false;$('account-form').hidden=logged;$('account-signout').hidden=!logged;$('account-guest').hidden=logged||recovering;$('guest-explain').hidden=logged||recovering;
+    $('account-screen').hidden=false;$('account-form').hidden=logged;$('account-signout').hidden=!logged;$('account-guest').hidden=logged||recovering;$('account-lab').hidden=logged||recovering;$('guest-explain').hidden=logged||recovering;
     $('account-password').value='';$('account-register').hidden=recovering;$('account-recover').hidden=recovering;$('account-resend').hidden=recovering;$('account-login').textContent=recovering?'Cambiar contraseña':'Iniciar sesión';accountMessage(message);status('');
   }
-  function authLock(b){authBusy=b;for(const id of ['account-login','account-register','account-recover','account-resend','account-signout','account-guest'])$(id).disabled=b;}
+  function authLock(b){authBusy=b;for(const id of ['account-login','account-register','account-recover','account-resend','account-signout','account-guest','account-lab'])$(id).disabled=b;}
   function redirectHere(){return 'https://maurisho.github.io/Elementum/';}
   const GUEST_KEY='elementum-guest-v1';
   function saveGuest(){if(labMode||!guestMode||zone==='dungeon')return false;try{const data=JSON.stringify(checkpoint());if(data!==guestSaved){localStorage.setItem(GUEST_KEY,data);guestSaved=data;}status('Invitado · guardado local');return true;}catch(e){status('Invitado · guardado local no disponible');return false;}}
@@ -1344,7 +1345,7 @@
     if(w.zone==='dungeon'&&(!Array.isArray(w.map)||!Array.isArray(w.enemies)||!Number.isInteger(w.cx)||!Number.isInteger(w.cy)||!w.map[w.cy]?.[w.cx]))return;
     const changing=w.zone==='dungeon'&&(zone!=='dungeon'||coopWorldKey!==w.key);
     if(w.zone==='dungeon'){
-      if(changing){coopEnemyVisual.clear();menu=null;close();zone='dungeon';WW=W;WH=H;player.x=W/2;player.y=H/2+80;player.roll=null;cancelAttack();projectiles=[];particles=[];fx=[];fade.dir=0;fade.a=0;near=null;}
+      if(changing){spellAim=null;spellZones=[];spellWalls=[];spellTexts=[];coopEnemyVisual.clear();menu=null;close();zone='dungeon';WW=W;WH=H;player.x=W/2;player.y=H/2+80;player.roll=null;cancelAttack();projectiles=[];particles=[];fx=[];fade.dir=0;fade.a=0;near=null;}
       room=w.room;cx=w.cx;cy=w.cy;map=w.map;const visual=new Map();for(const e of w.enemies){const prev=coopEnemyVisual.get(e.netId);visual.set(e.netId,prev?{x:prev.x,y:prev.y}:{x:e.x,y:e.y});}coopEnemyVisual=visual;enemies=w.enemies;loot=curRoom().loot;runXp=Number(w.xp)||0;
     }else if(zone==='dungeon'){coopEnemyVisual.clear();goZone(w.zone,'dungeon');runXp=0;resume();}
     coopWorldKey=w.key;
@@ -1366,15 +1367,53 @@
     for(const peer of coopPeers){const p=peer.pose;n++;if(p.zone!==zone||(zone==='dungeon'&&p.key!==(coopHost?coopKey():coopWorldKey)))continue;const alpha=1-Math.exp(-coopRenderDt*16);peer.rx+=(p.x-peer.rx)*alpha;peer.ry+=(p.y-peer.ry)*alpha;const x=peer.rx,y=peer.ry,a=Math.atan2(p.faceY,p.faceX);heroSprite(x,y,p);if(Object.hasOwn(WEAPONS,p.weapon))worldSprite(p.weapon,x+Math.cos(a)*10,y+Math.sin(a)*10,a+Math.PI/4,1,3,21);if(p.shield)worldSprite('mano2',x+Math.sin(a)*14,y-Math.cos(a)*14,0,.8);if(p.attack)rect(x+Math.cos(a)*23,y+Math.sin(a)*23,4,4,'#e7bd72');label(peer.host?'Anfitrión':'Compañero '+n,x,y-28);}
   }
   setInterval(syncCoop,120);
+  // --- Laboratorio aislado: nunca utiliza ni escribe partidas guardadas.
+  function labRecord(d,element,continuous=false){labTotal+=d;labLast+=d;if(!continuous){labHitCount++;spellTexts.push({x:enemies[0]?.x||W/2,y:(enemies[0]?.y||H/2)-30,text:'-'+d.toFixed(1),color:element?ELEMS[element].c:'#eee',life:.8});}labLastAt=elapsed;}
+  function labDummy(x=W/2,y=H/2-55){enemies=[{dummy:true,netId:'dummy',x,y,homeX:x,homeY:y,r:22,hp:1000,maxHp:1000,speed:0,phase:0,burn:0,slow:0,stun:0,weaken:0,returnAt:0,lastHit:0,elite:false}];}
+  function labSelect(id,rank,weapon){labSpell=id;labRank=rank;const a=spellSpec(id,rank);wpn=weapon&&a.weapons.includes(weapon)?weapon:a.weapons.includes(wpn)?wpn:a.weapons[0];equip.arma={...startWeapon(),type:wpn,name:WEAPONS[wpn].n};equip.mano2=null;learned[id]=rank;spellSlots=[id,null,null,null,null];recalc();cancelAttack();spellAim=null;spellCd[id]=0;}
+  function labClear(){spellZones=[];spellWalls=[];projectiles=[];fx=[];particles=[];spellTexts=[];spellAim=null;labReposition=false;labTotal=labLast=labHitCount=0;labLastAt=0;labLog=[];spellCd={};player.hp=player.maxHp;player.mana=player.maxMana;player.shield=0;player.shieldT=0;player.thorns=0;labDummy();}
+  function startLab(){
+    if(authBusy||cloudUser||guestMode||coopMode)return;labMode=true;labOverrides={};labFree=true;labGuide=true;labSpell='fireball';labRank=1;reset();bag=[];chest=[];level=1;xp=gold=stash=potions=wLv=0;el={fuego:1,agua:1,tierra:1,aire:1};elems=[null,null];learned=Object.fromEntries(SPELL_IDS.map(id=>[id,1]));recalc();player.speed=210;zone='dungeon';WW=W;WH=H;map=Array.from({length:9},()=>Array(9).fill(null));cx=cy=4;map[4][4]={x:4,y:4,type:'start',state:'completada',seen:true,cleared:true,n:0,wave:0,waves:0,loot:[],rewarded:false};loot=map[4][4].loot;player.x=W/2;player.y=H/2+100;labSelect(labSpell,labRank);labClear();$('account-screen').hidden=true;resume();status('Modo tester · sin guardado');note('T · editar todos los hechizos');
+  }
+  function leaveLab(){if(!labMode)return;labMode=false;labOverrides={};labReposition=false;reset();if(TESTER){startLab();return;}showStart();}
+  function labMenu(){
+    if(!labMode)return;menu='lab';const a=spellSpec(labSpell,labRank),base=SPELLS[labSpell];
+    const fields=Object.keys(SPELL_FIELDS).filter(k=>['mana','cd','damage','range','radius'].includes(k)||Object.hasOwn(base,k)||base.up.some(u=>Object.hasOwn(u,k)));
+    const options=(xs,selected)=>xs.map(([id,n])=>'<option value="'+escHtml(id)+'" '+(String(id)===String(selected)?'selected':'')+'>'+escHtml(n)+'</option>').join('');
+    const html='<div class="lab-grid"><section><label>Hechizo<select id="lab-spell">'+options(SPELL_IDS.map(id=>[id,ELEMS[SPELLS[id].element].n+' · '+SPELLS[id].n]),labSpell)+'</select></label><label>Rareza<select id="lab-rank">'+options(RANKS.map((id,i)=>[i+1,RARITY[id].n]),labRank)+'</select></label><label>Arma<select id="lab-weapon">'+options(a.weapons.map(id=>[id,WEAPONS[id].n]),wpn)+'</select></label><p>'+escHtml(a.desc)+'</p><label><input id="lab-free" type="checkbox" '+(labFree?'checked':'')+'> Maná y enfriamiento libres</label><label><input id="lab-guide" type="checkbox" '+(labGuide?'checked':'')+'> Guías de alcance</label><p>Daño acumulado: '+labTotal.toFixed(1)+' · Último lanzamiento: '+labLast.toFixed(1)+'</p><p>Los cambios se aplican solo al hechizo y rareza elegidos. No modifican la partida normal.</p></section><section><div class="lab-fields">'+fields.map(k=>'<label>'+escHtml(SPELL_FIELDS[k])+'<input type="number" step="any" min="0" data-lab="'+k+'" value="'+a[k]+'"></label>').join('')+'</div><p id="lab-error" role="status"></p><button id="lab-default" type="button">Restaurar valores de esta rareza</button> <button id="lab-export" type="button">Exportar ajustes JSON</button><textarea id="lab-json" hidden readonly rows="4" style="width:100%"></textarea></section></div>';
+    modal('Modo tester · Laboratorio','Seleccioná cualquier hechizo, rareza y arma compatible. Modificá las cifras y volvé a la sala.',[{l:'Aplicar y volver a la sala',f:()=>{if(readLabFields())resume();}},{l:'Reiniciar objetivo y mediciones',f:()=>{if(readLabFields()){labClear();labMenu();}}},{l:'Reducir vida a 25% (probar curación)',f:()=>{if(readLabFields()){player.hp=player.maxHp*.25;resume();}}},{l:'Simular daño de 30 PV (probar escudo)',f:()=>{if(readLabFields()){const absorbed=Math.min(30,player.shield);player.shield-=absorbed;player.hp=Math.max(1,player.hp-30+absorbed);if(player.thorns&&absorbed>0)hit(enemies[0],absorbed*player.thorns,false,'tierra');labLog.unshift('Daño simulado: '+(30-absorbed)+' · absorbido '+absorbed);labMenu();}}},{l:TESTER?'Reiniciar laboratorio':'Salir del modo tester',f:leaveLab}],html);
+    const change=()=>{if(!readLabFields())return;labSelect($('lab-spell').value,Number($('lab-rank').value),$('lab-weapon').value);labMenu();};
+    $('lab-spell').onchange=()=>{if(!readLabFields())return;labSelect($('lab-spell').value,labRank);labMenu();};$('lab-rank').onchange=change;$('lab-weapon').onchange=change;
+    $('lab-default').onclick=()=>{delete labOverrides[labSpell+':'+labRank];labMenu();};
+    $('lab-export').onclick=()=>{if(!readLabFields())return;const out=$('lab-json');out.hidden=false;out.value=JSON.stringify(labOverrides,null,2);out.select();};
+  }
+  function readLabFields(){
+    const next={};for(const input of $('info').querySelectorAll('[data-lab]')){const k=input.dataset.lab,v=Number(input.value),max=['slowFactor','weakenFactor','frozenBonus','thorns'].includes(k)?k==='slowFactor'?.95:1:['count','pierce'].includes(k)?16:k==='arc'?Math.PI*2:k==='tick'?30:['range','radius','speed','push','pull'].includes(k)?2000:['mana'].includes(k)?100:['duration','field','burn','slow','stun','shieldTime','weaken','cd','invuln'].includes(k)?60:10000;if(input.value===''||!Number.isFinite(v)||v<0||v>max||(k==='tick'&&v<.05)||(['count','pierce'].includes(k)&&(!Number.isInteger(v)||v<1))||(k==='chain'&&v!==0&&v!==1)){ $('lab-error').textContent='Valor inválido: '+SPELL_FIELDS[k]+' (máximo '+max+').';return false;}next[k]=v;}
+    labOverrides[labSpell+':'+labRank]=next;labFree=$('lab-free').checked;labGuide=$('lab-guide').checked;return true;
+  }
+  function drawLabHud(){
+    const e=enemies[0],a=spellSpec(labSpell,labRank);if(!e)return;ctx.fillStyle='#11191de8';ctx.fillRect(12,101,224,112);ctx.font='12px system-ui';ctx.textAlign='left';ctx.fillStyle='#e7bd72';ctx.fillText(a.n+' · '+RARITY[RANKS[labRank-1]].n,21,118);ctx.fillStyle='#e3e7e8';ctx.fillText('Distancia: '+Math.round(Math.hypot(e.x-player.x,e.y-player.y))+' px · Alcance: '+a.range,21,136);ctx.fillText('Daño último: '+labLast.toFixed(1)+' · Impactos: '+labHitCount,21,154);ctx.fillText('Daño acumulado: '+labTotal.toFixed(1),21,172);ctx.fillText('Escudo: '+Math.round(player.shield)+' · PV objetivo: '+Math.round(e.hp),21,190);ctx.fillText('T: editar · F: mover objetivo',21,206);
+  }
+  function drawSpellWorld(){
+    const ring=(x,y,r,col,alpha=.25)=>{ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,Math.max(1,r),0,Math.PI*2);ctx.stroke();ctx.restore();};
+    for(const z of spellZones){const col=ELEMS[z.a.element].c;ctx.save();ctx.globalAlpha=.12;ctx.fillStyle=col;ctx.beginPath();ctx.arc(z.x,z.y,Math.max(1,z.a.radius),0,Math.PI*2);ctx.fill();ctx.restore();ring(z.x,z.y,z.a.radius,col,.65);
+      for(let j=0;j<20;j++){const v=j*2.399+elapsed*(z.kind==='vortex'?4:.8),rr=z.a.radius*(.23+.72*((j*7%19)/19)),x=z.x+Math.cos(v)*rr,y=z.y+Math.sin(v)*rr;if(z.a.element==='agua'&&z.kind==='ground'){pixelLine(x+5,y-12,x-4,y+6,col,2);rect(x-5,y+5,4,3,'#daefff');}else if(z.kind==='heal'){rect(x-1,y-4,2,8,col);rect(x-4,y-1,8,2,col);}else{rect(x,y,4,4,col);if(z.kind==='ground'&&z.a.element==='fuego')rect(x+1,y-2,2,3,'#ffd57c');}}
+    }
+    for(const w of spellWalls){const dx=Math.cos(w.ang),dy=Math.sin(w.ang),col=ELEMS.tierra.c;for(let i=-w.a.radius;i<w.a.radius;i+=18){const x=w.x+dx*i,y=w.y+dy*i;rect(x-9,y-9,18,18,'#39362d');rect(x-7,y-7,14,14,col);rect(x-6,y-6,11,3,'#c7b18b');}}
+    if(player.shield>0)ring(player.x,player.y,29,ELEMS.tierra.c,.8);
+    if(labMode&&labGuide&&!spellAim){const a=spellSpec(labSpell,labRank);if(a.range)ring(player.x,player.y,a.range,ELEMS[a.element].c,.32);if(enemies[0]){const e=enemies[0];ring(e.homeX,e.homeY,10,'#c7cfdf',.45);}}
+    if(spellAim){const a=spellSpec(spellAim.id,learned[spellAim.id]),t=spellTarget(a),col=ELEMS[a.element].c;ring(player.x,player.y,a.range,col,.45);ring(t.x,t.y,a.radius,col,.9);if(a.kind==='wall'){const ang=Math.atan2(t.y-player.y,t.x-player.x)+Math.PI/2;pixelLine(t.x-Math.cos(ang)*a.radius,t.y-Math.sin(ang)*a.radius,t.x+Math.cos(ang)*a.radius,t.y+Math.sin(ang)*a.radius,col,4);}else{ctx.save();ctx.globalAlpha=.16;ctx.fillStyle=col;ctx.beginPath();ctx.arc(t.x,t.y,a.radius,0,Math.PI*2);ctx.fill();ctx.restore();}}
+    for(const t of spellTexts){ctx.save();ctx.globalAlpha=Math.min(1,t.life*2);ctx.fillStyle=t.color;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(t.text,t.x,t.y-(.8-t.life)*36);ctx.restore();}
+  }
   async function bootCloud(){
-    reset();showStart();$('account-guest').onclick=startGuest;if(!cloud){accountMessage('Las cuentas no están disponibles. Podés jugar sin cuenta.');return;}authLock(true);
+    if(TESTER){startLab();return;}reset();showStart();$('account-guest').onclick=startGuest;$('account-lab').onclick=startLab;if(!cloud){accountMessage('Las cuentas no están disponibles. Podés jugar sin cuenta.');return;}authLock(true);
     $('account-form').onsubmit=e=>{e.preventDefault();accountAction('login');};
     $('account-login').onclick=e=>{e.preventDefault();accountAction('login');};
     $('account-resend').onclick=()=>accountAction('resend');
     $('account-register').onclick=()=>accountAction('register');
     $('account-recover').onclick=()=>accountAction('recover');
     $('account-signout').onclick=()=>leaveAccount();
-    cloud.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovering=true;showAccount('Ingresá tu nueva contraseña.');$('account-email').value=session.user.email||'';$('account-login').textContent='Cambiar contraseña';$('account-register').hidden=true;$('account-recover').hidden=true;$('account-resend').hidden=true;$('account-guest').hidden=true;$('guest-explain').hidden=true; }else if(event==='SIGNED_OUT'&&!authBusy){if(coopMode)stopCoop();cloudReady=false;cloudUser=null;showAccount('Sesión cerrada.');}});
+    cloud.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovering=true;showAccount('Ingresá tu nueva contraseña.');$('account-email').value=session.user.email||'';$('account-login').textContent='Cambiar contraseña';$('account-register').hidden=true;$('account-recover').hidden=true;$('account-resend').hidden=true;$('account-guest').hidden=true;$('account-lab').hidden=true;$('guest-explain').hidden=true; }else if(event==='SIGNED_OUT'&&!authBusy){if(coopMode)stopCoop();cloudReady=false;cloudUser=null;showAccount('Sesión cerrada.');}});
     try{const {data,error}=await cloud.auth.getSession();if(error)throw error;if(data.session&&!recovering){authLock(true);await loadAccount(data.session.user);}}
     catch(e){accountMessage('No se pudo recuperar la sesión. Iniciá sesión de nuevo.');}finally{authLock(false);}
   }
