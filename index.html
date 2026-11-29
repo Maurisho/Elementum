@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elementum — Prototipo 0.6</title>
+<title>Elementum — Prototipo 0.7</title>
 <style>
   :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
   * { box-sizing:border-box }
@@ -64,7 +64,7 @@
 </head>
 <body>
 <header>
-  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.6</div></div>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.7</div></div>
   <button id="fs">⛶ Pantalla completa</button></header>
 <div id="game-wrap">
 <canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
@@ -140,7 +140,7 @@
       if(hasPas('agua'))heal(4);
     }
     
-    if(!enemies.length)curRoom().cleared=true; // sala despejada
+    if(!enemies.length&&zone==='dungeon')curRoom().cleared=true; // sala despejada
     updateHud();checkFlow();
   }
   function attack(){
@@ -159,7 +159,7 @@
     shake=2;killCheck();
   }
   function useSkill(s){
-    const k=elems[s];if(!running||player.roll||!k||cd[s]>0)return;
+    const k=elems[s];if(!running||fade.dir||player.roll||!k||cd[s]>0)return;
     cd[s]=ELEMS[k].cd;sfx('skill');const E=ELEMS[k],px=player.x,py=player.y;
     if(k==='fuego'){fx.push({x:px,y:py,rmax:100,life:.35,max:.35,color:E.c});
       for(const e of enemies)if(Math.hypot(e.x-px,e.y-py)<100+e.r){hit(e,(24+level*2)*ed('fuego'));e.burn=3;}}
@@ -168,7 +168,7 @@
     if(k==='tierra'){player.shield=40*ed('tierra');player.shieldT=5;fx.push({x:px,y:py,rmax:40,life:.3,max:.3,color:E.c});}
     if(k==='aire'){
       for(let i=0;i<8;i++)spawnBurst(player.x,player.y,E.c,2);
-      player.x=clamp(px+player.faceX*130,70,W-70);player.y=clamp(py+player.faceY*130,85,H-65);player.invuln=.4;
+      moveP(player.faceX*130,player.faceY*130);player.invuln=.4;
       fx.push({x:player.x,y:player.y,rmax:70,life:.3,max:.3,color:E.c});
       for(const e of enemies){const dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy)||1;
         if(d<70+e.r){hit(e,10*ed('aire'));e.x+=dx/d*40;e.y+=dy/d*40;}}}
@@ -184,7 +184,7 @@
     menu=null;reset();
     modal('Elementum','Explorá la Aldea, prepará tu equipo y entrá a la Pre-dungeon. Siempre empezás con una espada corta.',[{l:'Comenzar',f:close}]);
   }
-  function checkFlow(){if(enemies.length)return;if(floorDone())shop();}   // la tienda aparece solo al despejar el piso
+  function checkFlow(){if(zone!=='dungeon'||enemies.length)return;if(floorDone())shop();}   // la tienda aparece solo al despejar el piso
   const note=t=>{toast={txt:t,until:performance.now()+3500};};
   const pts=()=>level-1-Object.values(el).reduce((a,b)=>a+b,0);          // puntos de elemento sin gastar
   const startWeapon=()=>({slot:'arma',type:'espada_corta',name:'Espada corta',rarity:'comun',tier:1,st:{}});
@@ -274,8 +274,8 @@
   }
   // Voltereta: invulnerable. Velocidad 1.5x→0.5x (lineal), media = 1x ⇒ misma distancia que caminar en ROLL_T.
   const ROLL_T=.7,ROLL_CD=1.1;
-  // Velocidad: 3.0x→1.95x en el salto (0.2 s), luego 0.7x→0.12x al caer y levantarse. Media = 1x (misma distancia que caminar).
-  const rollK=t=>t<.2?3*(1-.35*t/.2):.7-.58*((t-.2)/.5);
+  // Impulso fuerte, caída lenta y recuperación gradual.
+  const rollK=t=>t<.16?4-2.4*t/.16:t<.48?.28:.28+.72*clamp((t-.48)/.22,0,1);
   function roll(){
     if(!running||player.roll||rollCd>0)return;
     let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
@@ -419,9 +419,9 @@
   }
   // ---- Nivel máximo 40. XP para pasar de L a L+1: crece x1,7 por nivel hasta el 5 (100, 170, 289, 491, 835…) y luego más suave.
   const MAXFLOORS=5,MAXLVL=40;
-  const xpNeed=L=>Math.round(L<=5?100*Math.pow(1.7,L-1):835*Math.pow(L/5,3));
-  // Modo tester: abrí el juego con ?tester en la URL (ej. index.html?tester). Da todas las armas, nivel 5 y reset de elementos gratis.
-  const TESTER=typeof location!=='undefined'&&/[?&]tester/.test(location.search);
+  const xpNeed=L=>L<=5?[32,56,96,160,260][L-1]:Math.round(260*Math.pow(L/5,3));
+  // Modo de compilación: la rama privada tester habilita las herramientas de prueba.
+  const TESTER=false;
   // ---- Rarezas (k = cantidad de estadísticas genéricas). Por ahora SOLO se generan comunes.
   const RARITY={comun:{n:'Común',c:'#e8e2d4',k:2},poco_comun:{n:'Poco común',c:'#6bd16b',k:3},raro:{n:'Raro',c:'#5f9cf0',k:4},
     unico:{n:'Único',c:'#f0d24a',k:5},legendario:{n:'Legendario',c:'#e5483e',k:6}};
@@ -508,7 +508,7 @@
       row('Daño físico',S.dmg.toFixed(1)),row('Vel. de ataque',pct(S.b.as)),
       row('Prob. crítico',Math.round(S.crit*100)+'%'),row('Alcance',pct(S.b.reach)),
       row('Vel. de proyectil',S.pspd?pct(S.b.pspd):'—'),
-      row('Vel. de movimiento',pct(GT.ms)),
+      row('Vel. de movimiento',pct(player.speed/210*(1+GT.ms)*(hasPas('aire')?1.15:1)-1)),
       ...Object.keys(ELEMS).map(k=>row('Daño de '+ELEMS[k].n,pct(GT.edmg[k]),ELEMS[k].c)),
       ...Object.keys(ELEMS).map(k=>row('Resist. a '+ELEMS[k].n,Math.round(GT.res[k]*100)+'%',ELEMS[k].c))].join('');
     const cells=[potions?`<div class="cell" data-a="pot" title="Poción de vida: cura 40">Poción ×${potions}</div>`:'<div class="cell empty">Consumibles</div>'];
@@ -543,7 +543,7 @@
     if(mouse.on){const ax=mouse.x+cam.x-player.x,ay=mouse.y+cam.y-player.y,ad=Math.hypot(ax,ay)||1;player.faceX=ax/ad;player.faceY=ay/ad;} // apunta al mouse
     else if(mx||my){player.faceX=mx;player.faceY=my;}
     const sp=player.speed*(1+GT.ms)*(hasPas('aire')?1.15:1);
-    if(player.roll){const r=player.roll;r.t+=dt;const v=sp*rollK(r.t);moveP(r.x*v*dt,r.y*v*dt);if(r.t>=ROLL_T)player.roll=null;}
+    if(player.roll){const r=player.roll;const step=Math.min(dt,ROLL_T-r.t);const v=sp*rollK(r.t+step/2);r.t+=step;moveP(r.x*v*step,r.y*v*step);if(r.t>=ROLL_T)player.roll=null;}
     else moveP(mx*sp*dt,my*sp*dt);
     near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
     if(zone==='dungeon')tryDoors(mx,my);else tryHub();
