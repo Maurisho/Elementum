@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Elementum · Grupos privados (alpha)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10171e;color:#e3e5e9;font:15px system-ui,sans-serif;padding:16px}main{width:min(100%,510px);background:#1b222a;border:1px solid #53606a;border-radius:12px;padding:24px;box-shadow:0 12px 45px #0006}h1{color:#e7bd72;letter-spacing:3px;margin:0}h2{font-size:20px;margin-top:24px}p{line-height:1.55;color:#bbc4ce}label{display:block;color:#e3c898;margin:12px 0 5px}input{width:100%;padding:11px;background:#111720;border:1px solid #586674;border-radius:5px;color:#fff;font:inherit}button,a.action{display:inline-block;background:#303e4b;color:#f5e1b5;border:1px solid #66798a;border-radius:5px;padding:9px 13px;font:inherit;cursor:pointer;text-decoration:none}button:hover,a.action:hover{background:#46576a}button:disabled{opacity:.5;cursor:default}button.primary{background:#aa8145;color:#11171c;border-color:#d7ad68;font-weight:700}.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.notice{border-left:3px solid #c5a066;padding:9px 12px;background:#262b32;color:#e8d5b5;font-size:13px}#status{min-height:22px;overflow-wrap:anywhere}#code{font:13px ui-monospace,monospace;letter-spacing:.02em}hr{border:0;border-top:1px solid #414a55;margin:22px 0}[hidden]{display:none!important}.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:14px 0}.slot{padding:10px 0;text-align:center;border:1px solid #4d5966;background:#131a21;border-radius:4px;color:#8995a0;font-size:12px}.slot.filled{border-color:#b89a5c;color:#e7bd72;background:#292d2d}
+</style></head>
+<body><main><h1>ELEMENTUM</h1><p>Alpha online · Grupos privados</p>
+<p class="notice">Las cuentas y los grupos son una prueba de infraestructura. El combate cooperativo y el guardado integrado todavía no están habilitados. No hay salas públicas.</p>
+<div id="status" role="status" aria-live="polite"></div>
+<section id="auth" hidden><h2>Tu cuenta</h2><form id="auth-form"><label for="email">Correo electrónico</label><input id="email" type="email" autocomplete="email" required maxlength="254"><label for="password">Contraseña (mínimo 12 caracteres)</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"><div class="actions"><button type="submit" class="primary" value="login">Iniciar sesión</button><button type="submit" value="register">Crear cuenta</button></div></form></section>
+<section id="party" hidden><h2>Tu grupo privado</h2><p id="party-info"></p><div class="slots" id="slots"></div><div id="no-group" hidden><div class="actions"><button id="create" class="primary">Crear grupo</button></div><form id="join-form"><label for="invite">Código de invitación de un amigo</label><input id="invite" type="text" autocomplete="off" spellcheck="false" maxlength="36" placeholder="Pegá el código" required><div class="actions"><button class="primary">Unirse por invitación</button></div></form></div>
+<div id="in-group" hidden><div class="actions"><button id="invite-new" class="primary" hidden>Generar invitación</button><button id="leave">Abandonar grupo</button></div><div id="invite-box" hidden><label for="code">Invitación de un solo uso (15 minutos)</label><input id="code" readonly><div class="actions"><button id="copy">Copiar invitación</button></div><p>Compartila únicamente con el amigo que querés invitar. Generar otra invalida la anterior.</p></div></div>
+<div class="actions"><button id="refresh">Actualizar grupo</button><button id="logout">Cerrar sesión</button></div></section>
+<hr><a class="action" href="../index.html">Volver a la partida individual</a></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script>
+(()=>{'use strict';const $=id=>document.getElementById(id);let db=null,session=null,busy=false,poll=null;
+function status(s){$('status').textContent=s;}
+function visibility(id,visible){$(id).hidden=!visible;}
+function clearInvite(){$('code').value='';visibility('invite-box',false);}
+function controls(){document.querySelectorAll('button').forEach(b=>b.disabled=busy);}
+async function action(fn){if(busy)return;busy=true;controls();try{await fn();}catch(e){status(e.message||'No se pudo completar la operación.');}finally{busy=false;controls();}}
+async function rpc(name,args={}){const {data,error}=await db.rpc('elementum_party_'+name,args);if(error)throw new Error(error.message);return data;}
+function render(p){visibility('no-group',!p.joined);visibility('in-group',!!p.joined);visibility('invite-new',!!p.host&&p.count<4);$('party-info').textContent=p.joined?(p.host?'Sos el anfitrión. ':'Te uniste al grupo. ')+p.count+'/4 integrantes.':'Estás jugando solo. Creá un grupo o ingresá una invitación.';$('slots').replaceChildren();for(let i=0;i<4;i++){const node=document.createElement('div');node.className='slot'+(i<(p.count||0)?' filled':'');node.textContent=i<(p.count||0)?'Ocupado':'Libre';$('slots').append(node);}if(!p.host||p.count===4)clearInvite();}
+async function refresh(){if(session)render(await rpc('status'));}
+async function setSession(s){session=s;clearInterval(poll);clearInvite();visibility('auth',!s);visibility('party',!!s);if(s){await refresh();poll=setInterval(()=>{if(!busy&&session)refresh().catch(()=>{});},5000);}}
+const cfg=window.ELEMENTUM_CONFIG;
+if(!cfg?.url||!cfg?.publishableKey||!window.supabase){status('Pendiente: conectar el proyecto de Supabase.');return;}
+try{db=window.supabase.createClient(cfg.url,cfg.publishableKey);}catch{status('Configuración del servicio no válida.');return;}
+$('auth-form').addEventListener('submit',e=>{e.preventDefault();const register=e.submitter?.value==='register',email=$('email').value.trim(),password=$('password').value;$('password').value='';action(async()=>{const redirect=location.origin+location.pathname;const {data,error}=register?await db.auth.signUp({email,password,options:{emailRedirectTo:redirect}}):await db.auth.signInWithPassword({email,password});if(error)throw error;if(data.session){await setSession(data.session);status('Sesión iniciada.');}else status('Revisá tu correo para confirmar el registro.');});});
+$('create').onclick=()=>action(async()=>{render(await rpc('create'));status('Grupo privado creado.');});
+$('join-form').onsubmit=e=>{e.preventDefault();const code=$('invite').value.trim();if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(code)){status('El código de invitación no es válido.');return;}action(async()=>{render(await rpc('join',{invite_code:code}));$('invite').value='';status('Te uniste al grupo privado.');});};
+$('invite-new').onclick=()=>action(async()=>{const p=await rpc('invite');$('code').value=p.code;visibility('invite-box',true);status('Invitación creada.');});
+$('copy').onclick=()=>action(async()=>{await navigator.clipboard.writeText($('code').value);status('Invitación copiada.');});
+$('leave').onclick=()=>action(async()=>{render(await rpc('leave'));clearInvite();status('Ahora estás jugando solo. Si eras anfitrión, el grupo se cerró.');});
+$('refresh').onclick=()=>action(refresh);
+$('logout').onclick=()=>action(async()=>{const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;await setSession(null);status('Sesión cerrada.');});
+db.auth.onAuthStateChange((event,s)=>{if(event==='SIGNED_OUT')setTimeout(()=>setSession(null),0);});
+action(async()=>{const {data,error}=await db.auth.getSession();if(error)throw error;await setSession(data.session);status(data.session?'Sesión iniciada.':'Iniciá sesión o creá una cuenta.');});
+})();
+</script></body></html>
