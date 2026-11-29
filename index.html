@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elementum — Prototipo 0.16 · Cooperativo beta</title>
+<title>Elementum — Prototipo 0.17 · Cooperativo beta</title>
 <style>
   :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
   * { box-sizing:border-box }
@@ -183,7 +183,8 @@
   @media(max-width:600px){.modal.wide.inventory-panel .inventory-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;min-height:0}.modal.wide.inventory-panel .equip-section{grid-row:auto}.modal.wide.inventory-panel .equip-grid{grid-template-rows:repeat(4,58px)}.modal.wide.inventory-panel .bag.cleanbag{grid-template-rows:repeat(3,40px);flex:none}.modal.wide.inventory-panel .stats.compact div{font-size:12px}.modal.wide.inventory-panel .stats.compact .stat-pair,.modal.wide.inventory-panel .stats.compact .stat-general{gap:0 6px}}
     #account-screen{position:absolute;inset:0;z-index:20000;background:#0d1219ed;display:grid;place-items:center;padding:12px;overflow:auto}
   #account-screen[hidden]{display:none}
-  #account-screen button[hidden]{display:none}
+  #account-screen button[hidden],#guest-explain[hidden],#account-form[hidden]{display:none}
+  #account-guest{background:#344a3c;border-color:#789581;color:#f1f3ea}
   #overlay:has(.inventory-panel){backdrop-filter:none;background:#080b0d66}
   .account-card{box-sizing:border-box;width:min(420px,100%);background:#171d25;border:1px solid #59616b;border-radius:12px;padding:22px;text-align:left;box-shadow:0 10px 40px #0009}
   .account-card h2{color:#e7bd72;text-align:center;margin:0 0 6px}
@@ -198,7 +199,7 @@
 </head>
 <body>
 <header>
-  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.16 · Online beta</div></div>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.17 · Online beta</div></div>
   <button id="fs">⛶ Pantalla completa</button></header>
 <div id="game-wrap">
 <canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
@@ -222,7 +223,7 @@
         <button id="account-recover" type="button">Recuperar contraseña</button>
         <button id="account-resend" type="button">Reenviar correo de confirmación</button>
       </form>
-      <button id="account-signout" type="button" hidden>Cerrar sesión</button>
+      <button id="account-guest" type="button">Jugar sin cuenta</button><p id="guest-explain">Modo individual: tu progreso se guarda en este navegador. Para jugar en grupo, iniciá sesión.</p><button id="account-signout" type="button" hidden>Cerrar sesión</button>
       <p id="account-message" role="status" aria-live="polite"></p>
     </div>
   </div><div id="save-status" hidden role="status"></div><div id="item-tip" hidden></div><div id="drop-menu" hidden></div>
@@ -365,7 +366,7 @@
     $('overlay').classList.remove('hidden');running=menu==='inv';bindTips();
   }
   function close(){hideDropMenu();hideTip();$('overlay').classList.add('hidden');$('bottom').hidden=false;running=true;updateHud();}
-  function showStart(){showAccount('Iniciá sesión para continuar.');}
+  function showStart(){showAccount('Iniciá sesión, creá una cuenta o jugá sin cuenta.');}
 
   function checkFlow(){if(zone==='dungeon'&&!enemies.length&&floorDone())note('Salida abierta · F junto a la escalera');}   // la tienda aparece solo al despejar el piso
   const note=t=>{toast={txt:t,until:performance.now()+3500};};
@@ -498,7 +499,7 @@
   // Controles reasignables: cada acción tiene una lista de códigos ('mouse0' = clic izq.). Un futuro menú solo edita BIND.
   const BIND={attack:['mouse0',' '],roll:['shift'],book:['k'],pause:['escape'],inv:['i','tab'],potion:['r'],interact:['f'],passives:['u'],mute:['m']};
   function press(code,rep){
-    if(!cloudReady||entering||authBusy||!$('account-screen').hidden)return;
+    if((!cloudReady&&!guestMode)||entering||authBusy||!$('account-screen').hidden)return;
     const is=a=>BIND[a].includes(code);
     if(menu==='death')return;
     if(menu==='inv'){if(!rep){if(is('inv')||is('pause'))resume();else if(is('book'))bookMenu();else if(is('passives'))passMenu();}return;}
@@ -734,6 +735,7 @@
   // Pausa (Esc), independiente del inventario.
   function pauseMenu(){
     menu='pause';Object.keys(keys).forEach(k=>keys[k]=false);   // evita teclas "pegadas" al reanudar
+    if(guestMode){modal('Pausa',zone==='dungeon'?'Salir descarta esta expedición y conserva el último guardado local.':'Modo invitado · guardado local en este navegador.',[{l:'Reanudar',f:resume},{l:'Volver al menú de acceso',f:leaveGuest}]);return;}
     if(coopMode){modal('Pausa','Cooperativo experimental: recompensas temporales. Salir devuelve tu personaje al último guardado individual.',[{l:'Reanudar',f:resume},{l:'Salir de la prueba cooperativa',f:()=>{stopCoop();resume();}}]);return;}
     modal('Pausa',zone==='dungeon'?'Cerrar sesión descarta la expedición actual y recupera el último guardado seguro.':'Tu progreso se guarda en la nube.',[
       {l:'Reanudar',f:resume},...(zone!=='dungeon'?[{l:'Grupo privado (beta)',f:()=>openParty()}]:[]),{l:'Guardar y cerrar sesión',f:()=>leaveAccount()}]);
@@ -1087,7 +1089,7 @@
   $('fs').onclick=e=>{const w=$('game-wrap');document.fullscreenElement?document.exitFullscreen():w.requestFullscreen();e.currentTarget&&e.currentTarget.blur&&e.currentTarget.blur();};
   // --- Persistencia beta: guardado individual, no autoritativo, exclusivamente en zonas seguras.
   const cloud=window.supabase?.createClient('https://flwgyppnjnpmayvgfgif.supabase.co','sb_publishable_SnCW3MKxnAudN3Dh7spJkw_Nyd3yP-h',{auth:{storageKey:'elementum-online-beta-auth'}});
-  let cloudReady=false,cloudUser=null,cloudRev=0,cloudLast='',cloudBusy=null,cloudConflict=false,authBusy=false,recovering=false,entering=false,partyBusy=false,partyState=null,partyCode='',partyUntil=0,partyMessage='';
+  let guestMode=false,guestSaved='',cloudReady=false,cloudUser=null,cloudRev=0,cloudLast='',cloudBusy=null,cloudConflict=false,authBusy=false,recovering=false,entering=false,partyBusy=false,partyState=null,partyCode='',partyUntil=0,partyMessage='';
   const status=t=>{$('save-status').hidden=!t;$('save-status').textContent=t;};
   const accountMessage=t=>{$('account-message').textContent=t;};
   const clone=v=>JSON.parse(JSON.stringify(v));
@@ -1108,12 +1110,17 @@
   }
   function showAccount(message,logged=false){
     running=false;menu='account';cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);
-    $('account-screen').hidden=false;$('account-form').hidden=logged;$('account-signout').hidden=!logged;
+    $('account-screen').hidden=false;$('account-form').hidden=logged;$('account-signout').hidden=!logged;$('account-guest').hidden=logged||recovering;$('guest-explain').hidden=logged||recovering;
     $('account-password').value='';$('account-register').hidden=recovering;$('account-recover').hidden=recovering;$('account-resend').hidden=recovering;$('account-login').textContent=recovering?'Cambiar contraseña':'Iniciar sesión';accountMessage(message);status('');
   }
-  function authLock(b){authBusy=b;for(const id of ['account-login','account-register','account-recover','account-resend','account-signout'])$(id).disabled=b;}
+  function authLock(b){authBusy=b;for(const id of ['account-login','account-register','account-recover','account-resend','account-signout','account-guest'])$(id).disabled=b;}
   function redirectHere(){return 'https://maurisho.github.io/Elementum/';}
+  const GUEST_KEY='elementum-guest-v1';
+  function saveGuest(){if(!guestMode||zone==='dungeon')return false;try{const data=JSON.stringify(checkpoint());if(data!==guestSaved){localStorage.setItem(GUEST_KEY,data);guestSaved=data;}status('Invitado · guardado local');return true;}catch(e){status('Invitado · guardado local no disponible');return false;}}
+  function startGuest(){if(authBusy||recovering||cloudUser)return;guestMode=true;cloudReady=false;guestSaved='';reset();let warning=false;try{const raw=localStorage.getItem(GUEST_KEY);if(raw){restoreCheckpoint(JSON.parse(raw));guestSaved=JSON.stringify(checkpoint());}}catch(e){reset();warning=true;} $('account-screen').hidden=true;resume();if(warning){status('Invitado · no se pudo recuperar el guardado local');}else saveGuest();}
+  function leaveGuest(){if(!guestMode)return;if(zone!=='dungeon')saveGuest();guestMode=false;guestSaved='';reset();showAccount('Iniciá sesión o jugá sin cuenta.');}
   async function loadAccount(user){
+    if(guestMode){saveGuest();guestMode=false;guestSaved='';}
     if(coopMode)stopCoop();cloudReady=false;cloudUser=user;cloudRev=0;cloudLast='';cloudConflict=false;partyState=null;partyCode='';partyUntil=0;partyMessage='';
     showAccount('Cargando tu personaje…',true);
     try{
@@ -1149,6 +1156,7 @@
     const result=await cloudBusy;cloudBusy=null;return result;
   }
   async function enterCloudDungeon(){
+    if(guestMode){if(fade.dir)return;saveGuest();transition(()=>{room=1;runXp=0;goZone('dungeon');});return;}
     if(coopMode){if(!coopHost){note('El anfitrión inicia la mazmorra.');return;}if(!coopPeers.length){note('Esperá a que tus amigos entren al mundo cooperativo.');return;}transition(()=>{room=1;runXp=0;coopAwards=[];goZone('dungeon');});return;}
     if(entering||!cloudReady||fade.dir)return;entering=true;running=false;cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);
     try{const saved=await saveSafe();if(cloudReady){running=true;if(saved){transition(()=>{room=1;runXp=0;goZone('dungeon');});}else note('No se pudo guardar. Reintentá antes de entrar.');}}finally{entering=false;}
@@ -1177,7 +1185,7 @@
         const result=kind==='register'?await cloud.auth.signUp({email,password,options:{emailRedirectTo:redirectHere()}}):await cloud.auth.signInWithPassword({email,password});
         if(result.error)throw result.error;
         if(result.data.session&&result.data.user)await loadAccount(result.data.user);
-        else accountMessage('Revisá tu correo para confirmar el registro. Después iniciá sesión.');
+        else accountMessage('El registro requiere confirmación según la configuración actual del servidor. Si no recibís el correo, contactá al administrador.');
       }
     }catch(e){const code=e?.code||'',msg=String(e?.message||'').toLowerCase();if(code==='email_not_confirmed')accountMessage('Tu correo todavía no está confirmado. Usá Reenviar correo de confirmación.');else if(code==='over_email_send_rate_limit'||code==='over_request_rate_limit'||e?.status===429||msg.includes('rate limit'))accountMessage('Se alcanzó el límite de solicitudes. Esperá antes de reenviar el correo.');else if(code==='email_address_not_authorized'||msg.includes('not authorized')||msg.includes('not allowed')||msg.includes('error sending'))accountMessage('El servicio de correo no pudo enviar la confirmación. Contactá al administrador.');else if(code==='invalid_credentials')accountMessage('Correo o contraseña incorrectos, o cuenta aún no confirmada.');else accountMessage('No se pudo completar la operación. Revisá tus datos y la conexión.');}
     finally{$('account-password').value='';authLock(false);}
@@ -1264,19 +1272,19 @@
   }
   setInterval(syncCoop,120);
   async function bootCloud(){
-    reset();showStart();if(!cloud){accountMessage('No se pudo cargar Supabase. Revisá tu conexión.');return;}
+    reset();showStart();$('account-guest').onclick=startGuest;if(!cloud){accountMessage('Las cuentas no están disponibles. Podés jugar sin cuenta.');return;}authLock(true);
     $('account-form').onsubmit=e=>{e.preventDefault();accountAction('login');};
     $('account-login').onclick=e=>{e.preventDefault();accountAction('login');};
     $('account-resend').onclick=()=>accountAction('resend');
     $('account-register').onclick=()=>accountAction('register');
     $('account-recover').onclick=()=>accountAction('recover');
     $('account-signout').onclick=()=>leaveAccount();
-    cloud.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovering=true;showAccount('Ingresá tu nueva contraseña.');$('account-email').value=session.user.email||'';$('account-login').textContent='Cambiar contraseña';$('account-register').hidden=true;$('account-recover').hidden=true;$('account-resend').hidden=true; }else if(event==='SIGNED_OUT'&&!authBusy){if(coopMode)stopCoop();cloudReady=false;cloudUser=null;showAccount('Sesión cerrada.');}});
+    cloud.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovering=true;showAccount('Ingresá tu nueva contraseña.');$('account-email').value=session.user.email||'';$('account-login').textContent='Cambiar contraseña';$('account-register').hidden=true;$('account-recover').hidden=true;$('account-resend').hidden=true;$('account-guest').hidden=true;$('guest-explain').hidden=true; }else if(event==='SIGNED_OUT'&&!authBusy){if(coopMode)stopCoop();cloudReady=false;cloudUser=null;showAccount('Sesión cerrada.');}});
     try{const {data,error}=await cloud.auth.getSession();if(error)throw error;if(data.session&&!recovering){authLock(true);await loadAccount(data.session.user);}}
     catch(e){accountMessage('No se pudo recuperar la sesión. Iniciá sesión de nuevo.');}finally{authLock(false);}
   }
-  setInterval(()=>{if(cloudReady&&!coopMode&&zone!=='dungeon'&&!entering&&!authBusy&&!cloudBusy)saveSafe();},2500);
-  window.addEventListener('beforeunload',e=>{if(cloudReady&&!coopMode&&zone!=='dungeon'&&(cloudBusy||JSON.stringify(checkpoint())!==cloudLast)){e.preventDefault();e.returnValue='';}});
+  setInterval(()=>{if(guestMode&&zone!=='dungeon')saveGuest();if(cloudReady&&!coopMode&&zone!=='dungeon'&&!entering&&!authBusy&&!cloudBusy)saveSafe();},2500);
+  window.addEventListener('beforeunload',e=>{if(guestMode&&zone!=='dungeon')saveGuest();if(cloudReady&&!coopMode&&zone!=='dungeon'&&(cloudBusy||JSON.stringify(checkpoint())!==cloudLast)){e.preventDefault();e.returnValue='';}});
   bootCloud();requestAnimationFrame(loop);
 })();
 </script>
