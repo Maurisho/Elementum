@@ -1,0 +1,12 @@
+{
+  "version": "0.14-alpha",
+  "maxPartySize": 4,
+  "village": "party-instance",
+  "dungeon": "party-instance",
+  "loot": "shared-single-claim",
+  "experience": "equal-per-eligible-member",
+  "pvp": false,
+  "playerTrading": false,
+  "authoritativeCombat": "planned",
+  "soloSaveImport": false
+}
