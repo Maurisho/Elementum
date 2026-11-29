@@ -492,7 +492,7 @@
   // Controles reasignables: cada acción tiene una lista de códigos ('mouse0' = clic izq.). Un futuro menú solo edita BIND.
   const BIND={attack:['mouse0',' '],roll:['shift'],book:['k'],pause:['escape'],inv:['i','tab'],potion:['r'],interact:['f'],passives:['u'],mute:['m']};
   function press(code,rep){
-    if(!cloudReady||!$('account-screen').hidden)return;
+    if(!cloudReady||entering||authBusy||!$('account-screen').hidden)return;
     const is=a=>BIND[a].includes(code);
     if(is('attack')&&running&&!fade.dir&&!rep){holdAtk=true;bowHold=0;if(WEAPONS[wpn].proj&&wpn!=='arco')attack();}   // arco: dispara al apretar; melee: ataca al soltar
     if(rep)return;
@@ -724,7 +724,7 @@
   function pauseMenu(){
     menu='pause';Object.keys(keys).forEach(k=>keys[k]=false);   // evita teclas "pegadas" al reanudar
     modal('Pausa',zone==='dungeon'?'Cerrar sesión descarta la expedición actual y recupera el último guardado seguro.':'Tu progreso se guarda en la nube.',[
-      {l:'Reanudar',f:resume},{l:'Guardar y cerrar sesión',f:()=>leaveAccount()}]);
+      {l:'Reanudar',f:resume},...(zone!=='dungeon'?[{l:'Grupo privado (beta)',f:()=>openParty()}]:[]),{l:'Guardar y cerrar sesión',f:()=>leaveAccount()}]);
   }
   // ---- Inventario (Tab / I): [muñeco de equipo | características y elementos] y debajo la mochila.
   const DOLL=[['anillo1','casco','amuleto'],['arma','torso','mano2'],['guantes','pantalones','anillo2'],[null,'botas',null]];
@@ -1066,7 +1066,7 @@
   $('fs').onclick=e=>{const w=$('game-wrap');document.fullscreenElement?document.exitFullscreen():w.requestFullscreen();e.currentTarget&&e.currentTarget.blur&&e.currentTarget.blur();};
   // --- Persistencia beta: guardado individual, no autoritativo, exclusivamente en zonas seguras.
   const cloud=window.supabase?.createClient('https://flwgyppnjnpmayvgfgif.supabase.co','sb_publishable_SnCW3MKxnAudN3Dh7spJkw_Nyd3yP-h',{auth:{storageKey:'elementum-online-beta-auth'}});
-  let cloudReady=false,cloudUser=null,cloudRev=0,cloudLast='',cloudBusy=null,cloudConflict=false,authBusy=false,recovering=false,entering=false;
+  let cloudReady=false,cloudUser=null,cloudRev=0,cloudLast='',cloudBusy=null,cloudConflict=false,authBusy=false,recovering=false,entering=false,partyBusy=false,partyState=null,partyCode='',partyUntil=0,partyMessage='';
   const status=t=>{$('save-status').hidden=!t;$('save-status').textContent=t;};
   const accountMessage=t=>{$('account-message').textContent=t;};
   const clone=v=>JSON.parse(JSON.stringify(v));
@@ -1088,12 +1088,12 @@
   function showAccount(message,logged=false){
     running=false;menu='account';cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);
     $('account-screen').hidden=false;$('account-form').hidden=logged;$('account-signout').hidden=!logged;
-    $('account-password').value='';accountMessage(message);status('');
+    $('account-password').value='';$('account-register').hidden=recovering;$('account-recover').hidden=recovering;$('account-login').textContent=recovering?'Cambiar contraseña':'Iniciar sesión';accountMessage(message);status('');
   }
   function authLock(b){authBusy=b;for(const id of ['account-login','account-register','account-recover','account-signout'])$(id).disabled=b;}
   function redirectHere(){return location.origin+location.pathname;}
   async function loadAccount(user){
-    cloudReady=false;cloudUser=user;cloudRev=0;cloudLast='';cloudConflict=false;
+    cloudReady=false;cloudUser=user;cloudRev=0;cloudLast='';cloudConflict=false;partyState=null;partyCode='';partyUntil=0;partyMessage='';
     showAccount('Cargando tu personaje…',true);
     try{
       const {data,error}=await cloud.from('elementum_solo_saves').select('state,revision').eq('user_id',user.id).maybeSingle();
@@ -1106,7 +1106,7 @@
   }
   async function saveSafe(){
     if(!cloudReady||!cloudUser||cloudConflict||zone==='dungeon')return false;
-    if(cloudBusy){await cloudBusy;return saveSafe();}
+    if(cloudBusy){await cloudBusy;await Promise.resolve();return cloudReady&&!cloudConflict&&zone!=='dungeon'?(JSON.stringify(checkpoint())===cloudLast||saveSafe()):false;}
     const state=checkpoint(),encoded=JSON.stringify(state);
     if(cloudRev&&encoded===cloudLast)return true;
     const userId=cloudUser.id,rev=cloudRev;
@@ -1127,8 +1127,8 @@
     const result=await cloudBusy;cloudBusy=null;return result;
   }
   async function enterCloudDungeon(){
-    if(entering||!cloudReady||fade.dir)return;entering=true;
-    try{if(await saveSafe()){transition(()=>{room=1;runXp=0;goZone('dungeon');});}else note('No se pudo guardar. Reintentá antes de entrar.');}finally{entering=false;}
+    if(entering||!cloudReady||fade.dir)return;entering=true;running=false;cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);
+    try{const saved=await saveSafe();if(cloudReady){running=true;if(saved){transition(()=>{room=1;runXp=0;goZone('dungeon');});}else note('No se pudo guardar. Reintentá antes de entrar.');}}finally{entering=false;}
   }
   async function leaveAccount(){
     if(authBusy)return;authLock(true);
@@ -1136,7 +1136,7 @@
       if(cloudReady&&zone!=='dungeon'&&!await saveSafe()){note('No se pudo guardar. Reintentá.');return;}
       if(cloudBusy)await cloudBusy;
       const {error}=await cloud.auth.signOut({scope:'local'});if(error)throw error;
-      cloudReady=false;cloudUser=null;cloudRev=0;cloudLast='';reset();showAccount('Sesión cerrada.');
+      cloudReady=false;cloudUser=null;cloudRev=0;cloudLast='';recovering=false;partyState=null;partyCode='';partyUntil=0;reset();showAccount('Sesión cerrada.');
     }catch(e){if($('account-screen').hidden)note('No se pudo cerrar sesión.');else accountMessage('No se pudo cerrar sesión. Reintentá.');}finally{authLock(false);}
   }
   async function accountAction(kind){
@@ -1157,6 +1157,34 @@
     }catch(e){accountMessage('No se pudo completar la operación. Revisá tus datos, la conexión o la confirmación del correo.');}
     finally{$('account-password').value='';authLock(false);}
   }
+  // --- Grupo privado: solo vestíbulo. No hay sincronización del mundo ni del combate aún.
+  const partyErrors={ALREADY_IN_PARTY:'Ya pertenecés a un grupo.',PARTY_FULL:'El grupo está completo.',HOST_REQUIRED:'Solo el anfitrión puede invitar.',INVALID_INVITE:'Invitación inválida, utilizada o vencida.',AUTH_REQUIRED:'Iniciá sesión de nuevo.'};
+  function renderParty(){
+    if(menu!=='party'||!cloudReady)return;
+    const p=partyState,member=!!p?.in_party,host=!!p?.host,validCode=partyCode&&Date.now()<partyUntil;
+    const html='<div style="text-align:left;max-width:470px;margin:auto"><p>Vestíbulo de invitaciones · beta. Todavía no permite compartir aldea ni mazmorra. No existe lista pública de jugadores.</p>'+
+      '<p><b>'+(!p?'Consultando grupo…':member?'Miembros del grupo: '+Number(p.members)+' / 4 · '+(host?'Anfitrión':'Invitado'):'Sin grupo · partida individual')+'</b></p>'+
+      (member?(host&&validCode?'<label for="party-code">Invitación de un solo uso (15 minutos)</label><input id="party-code" readonly style="width:100%;font-size:11px" value="'+escHtml(partyCode)+'"><button id="party-copy" type="button">Copiar invitación</button><p>Compartila únicamente con el amigo que quieras invitar. Crear otra invalida esta.</p>':''):'<label for="party-join-code">Invitación de un amigo</label><input id="party-join-code" maxlength="64" autocomplete="off" spellcheck="false" style="width:100%" placeholder="Pegá el código privado">')+
+      '<p role="status">'+escHtml(partyMessage)+'</p></div>';
+    const opts=[...(!p?[]:member?[...(host?[{l:'Generar invitación',off:partyBusy||p.members>=4,f:()=>partyAction('invite')}]:[]),{l:host?'Cerrar grupo':'Salir del grupo',off:partyBusy,f:()=>partyAction('leave')}]:[{l:'Crear grupo privado',off:partyBusy,f:()=>partyAction('create')},{l:'Unirme con invitación',off:partyBusy,f:()=>partyAction('join')}]),{l:'Actualizar',off:partyBusy,f:()=>partyAction('status')},{l:'Volver',f:pauseMenu}];
+    modal('Grupo privado','Máximo 4 jugadores · Solo invitaciones',opts,html);
+    if(validCode&&host){$('party-copy').onclick=async()=>{try{await navigator.clipboard.writeText(partyCode);partyMessage='Invitación copiada.';}catch(e){$('party-code').select();partyMessage='Seleccioná y copiá el código manualmente.';}renderParty();};}
+  }
+  async function partyAction(action){
+    if(partyBusy||!cloudReady||menu!=='party')return;
+    const joinCode=action==='join'?$('party-join-code').value.trim().toLowerCase():null;
+    if(action==='join'&&!/^[0-9a-f]{64}$/.test(joinCode)){partyMessage='Pegá una invitación válida de 64 caracteres.';renderParty();return;}
+    partyBusy=true;partyMessage='Conectando…';const userId=cloudUser.id;renderParty();
+    try{
+      const {data,error}=await cloud.rpc('elementum_party_'+action,action==='join'?{invite_code:joinCode}:{});
+      if(error)throw error;
+      if(cloudUser?.id!==userId)return;
+      if(action==='invite'){partyCode=data.code;partyUntil=Date.now()+data.expires_in*1000;partyMessage='Invitación creada.';}
+      else {partyState=data;partyMessage=action==='join'?'Te uniste al grupo.':action==='create'?'Grupo creado.':action==='leave'?'Saliste del grupo.':'';if(!data.in_party||!data.host){partyCode='';partyUntil=0;}}
+    }catch(e){partyMessage=partyErrors[e?.message]||'No se pudo consultar el grupo. Verificá que el SQL de grupos privados esté instalado.';}
+    finally{partyBusy=false;if(cloudUser?.id===userId&&menu==='party')renderParty();}
+  }
+  function openParty(){if(!cloudReady||zone==='dungeon')return;menu='party';partyMessage='';renderParty();partyAction('status');}
   async function bootCloud(){
     reset();showStart();if(!cloud){accountMessage('No se pudo cargar Supabase. Revisá tu conexión.');return;}
     $('account-form').onsubmit=e=>{e.preventDefault();accountAction('login');};
