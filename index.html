@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elementum — Prototipo 0.13</title>
+<title>Elementum — Prototipo 0.14 · Online beta</title>
 <style>
   :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
   * { box-sizing:border-box }
@@ -181,11 +181,22 @@
   .modal.wide .npc-inv .bag.npc-grid .cell svg{width:92%;height:92%;max-width:none;max-height:none}
   @media(max-width:850px){.modal.wide.inventory-panel .inventory-layout{grid-template-rows:minmax(115px,1fr) minmax(218px,1.35fr);min-height:341px}.modal.wide.inventory-panel .stats.compact div{font-size:11px;padding:1px 0}.modal.wide.inventory-panel .stats.compact .stat-life{font-size:13px}.modal.wide.inventory-panel .stats.compact .stat-group h4{font-size:11px}.modal.wide.inventory-panel .equip-grid .slot-label{font-size:10px}}
   @media(max-width:600px){.modal.wide.inventory-panel .inventory-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;min-height:0}.modal.wide.inventory-panel .equip-section{grid-row:auto}.modal.wide.inventory-panel .equip-grid{grid-template-rows:repeat(4,58px)}.modal.wide.inventory-panel .bag.cleanbag{grid-template-rows:repeat(3,40px);flex:none}.modal.wide.inventory-panel .stats.compact div{font-size:12px}.modal.wide.inventory-panel .stats.compact .stat-pair,.modal.wide.inventory-panel .stats.compact .stat-general{gap:0 6px}}
+    #account-screen{position:absolute;inset:0;z-index:20000;background:#0d1219ed;display:grid;place-items:center;padding:12px;overflow:auto}
+  #account-screen[hidden]{display:none}
+  .account-card{box-sizing:border-box;width:min(420px,100%);background:#171d25;border:1px solid #59616b;border-radius:12px;padding:22px;text-align:left;box-shadow:0 10px 40px #0009}
+  .account-card h2{color:#e7bd72;text-align:center;margin:0 0 6px}
+  .account-card p{font-size:13px;color:#c4cbd3;line-height:1.45}
+  .account-card label{display:block;font-size:12px;margin:12px 0 4px;color:#d9e3ed}
+  .account-card input{box-sizing:border-box;width:100%;border:1px solid #54606a;background:#10151c;color:#eee;border-radius:4px;padding:10px;font:inherit}
+  .account-card button{margin:8px 0 0;padding:9px 12px;width:100%;cursor:pointer}
+  .account-card button:disabled{opacity:.55;cursor:wait}
+  #save-status{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);z-index:2;background:#10151cdd;color:#c4cbd3;padding:3px 7px;border-radius:4px;font-size:11px;pointer-events:none}
+  #save-status[hidden]{display:none}
   </style>
 </head>
 <body>
 <header>
-  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.13</div></div>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.14 · Online beta</div></div>
   <button id="fs">⛶ Pantalla completa</button></header>
 <div id="game-wrap">
 <canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
@@ -197,12 +208,27 @@
     <div id="info"></div><div id="choices"></div>
   </div>
 </div>
-<div id="item-tip" hidden></div><div id="drop-menu" hidden></div>
+<div id="account-screen" hidden>
+    <div class="account-card">
+      <h2>ELEMENTUM · Online beta</h2>
+      <p>Tu personaje se guarda en tu cuenta. Beta individual: las expediciones cooperativas privadas todavía no están disponibles.</p>
+      <form id="account-form">
+        <label for="account-email">Correo electrónico (no visible para otros jugadores)</label><input id="account-email" type="email" autocomplete="email" required maxlength="254">
+        <label for="account-password">Contraseña</label><input id="account-password" type="password" autocomplete="current-password" required minlength="8">
+        <button id="account-login" type="submit">Iniciar sesión</button>
+        <button id="account-register" type="button">Crear cuenta</button>
+        <button id="account-recover" type="button">Recuperar contraseña</button>
+      </form>
+      <button id="account-signout" type="button" hidden>Cerrar sesión</button>
+      <p id="account-message" role="status" aria-live="polite"></p>
+    </div>
+  </div><div id="save-status" hidden role="status"></div><div id="item-tip" hidden></div><div id="drop-menu" hidden></div>
 </div>
 <div id="bottom">
   <span>Movimiento: WASD o flechas · Atacar: clic · Voltereta: Shift · F: interactuar · R: poción · Hechizos: 1–5 · K: libro · Esc: pausa · Tab / I: inventario</span>
   <span>Por ahora solo la Zona 1 está abierta</span>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
   const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
@@ -335,10 +361,8 @@
     $('overlay').classList.remove('hidden');running=false;bindTips();
   }
   function close(){hideDropMenu();hideTip();$('overlay').classList.add('hidden');$('bottom').hidden=false;running=true;updateHud();}
-  function showStart(){
-    menu=null;reset();
-    modal('Elementum','Explorá la Aldea, prepará tu equipo y entrá a la Pre-dungeon. Siempre empezás con una espada corta.',[{l:'Comenzar',f:close}]);
-  }
+  function showStart(){showAccount('Iniciá sesión para continuar.');}
+
   function checkFlow(){if(zone==='dungeon'&&!enemies.length&&floorDone())note('Salida abierta · F junto a la escalera');}   // la tienda aparece solo al despejar el piso
   const note=t=>{toast={txt:t,until:performance.now()+3500};};
   const pts=()=>level-1-Object.values(el).reduce((a,b)=>a+b,0);          // puntos de elemento sin gastar
@@ -441,7 +465,7 @@
     if(zone==='aldea'&&player.x>=WW-34&&player.y>400&&player.y<500)transition(()=>goZone('pre','aldea'));
     else if(zone==='pre'){
       if(player.y>=WH-34&&Math.abs(player.x-WW/2)<60)transition(()=>goZone('aldea','pre'));
-      else if(player.y<=75&&Math.abs(player.x-PRE_DOORS[0])<45)transition(()=>{room=1;runXp=0;goZone('dungeon');});
+      else if(player.y<=75&&Math.abs(player.x-PRE_DOORS[0])<45)enterCloudDungeon();
     }
   }
   // Transición: fundido a negro → ejecuta cb (cambio de zona) → fundido de vuelta.
@@ -468,6 +492,7 @@
   // Controles reasignables: cada acción tiene una lista de códigos ('mouse0' = clic izq.). Un futuro menú solo edita BIND.
   const BIND={attack:['mouse0',' '],roll:['shift'],book:['k'],pause:['escape'],inv:['i','tab'],potion:['r'],interact:['f'],passives:['u'],mute:['m']};
   function press(code,rep){
+    if(!cloudReady||!$('account-screen').hidden)return;
     const is=a=>BIND[a].includes(code);
     if(is('attack')&&running&&!fade.dir&&!rep){holdAtk=true;bowHold=0;if(WEAPONS[wpn].proj&&wpn!=='arco')attack();}   // arco: dispara al apretar; melee: ataca al soltar
     if(rep)return;
@@ -698,8 +723,8 @@
   // Pausa (Esc), independiente del inventario.
   function pauseMenu(){
     menu='pause';Object.keys(keys).forEach(k=>keys[k]=false);   // evita teclas "pegadas" al reanudar
-    modal('Pausa','Salir al menú principal descarta el progreso de esta expedición.',[
-      {l:'Reanudar',f:resume},{l:'Salir al menú principal',f:showStart}]);
+    modal('Pausa',zone==='dungeon'?'Cerrar sesión descarta la expedición actual y recupera el último guardado seguro.':'Tu progreso se guarda en la nube.',[
+      {l:'Reanudar',f:resume},{l:'Guardar y cerrar sesión',f:()=>leaveAccount()}]);
   }
   // ---- Inventario (Tab / I): [muñeco de equipo | características y elementos] y debajo la mochila.
   const DOLL=[['anillo1','casco','amuleto'],['arma','torso','mano2'],['guantes','pantalones','anillo2'],[null,'botas',null]];
@@ -1023,6 +1048,7 @@
   function loop(t){const dt=Math.min((t-last)/1000||0,.033);last=t;update(dt);draw();drawFade();requestAnimationFrame(loop);}
   window.addEventListener('keydown',e=>{
     const k=e.key.toLowerCase();
+    if(!$('account-screen').hidden||e.target?.closest?.('input,textarea,button,form'))return;
     if(['tab',' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
     keys[k]=true;press(k,e.repeat);
   });
@@ -1038,7 +1064,112 @@
   window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;release(k);});
   window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(running)pauseMenu();});
   $('fs').onclick=e=>{const w=$('game-wrap');document.fullscreenElement?document.exitFullscreen():w.requestFullscreen();e.currentTarget&&e.currentTarget.blur&&e.currentTarget.blur();};
-  showStart();requestAnimationFrame(loop);
+  // --- Persistencia beta: guardado individual, no autoritativo, exclusivamente en zonas seguras.
+  const cloud=window.supabase?.createClient('https://flwgyppnjnpmayvgfgif.supabase.co','sb_publishable_SnCW3MKxnAudN3Dh7spJkw_Nyd3yP-h',{auth:{storageKey:'elementum-online-beta-auth'}});
+  let cloudReady=false,cloudUser=null,cloudRev=0,cloudLast='',cloudBusy=null,cloudConflict=false,authBusy=false,recovering=false,entering=false;
+  const status=t=>{$('save-status').hidden=!t;$('save-status').textContent=t;};
+  const accountMessage=t=>{$('account-message').textContent=t;};
+  const clone=v=>JSON.parse(JSON.stringify(v));
+  function checkpoint(){return clone({schema:1,level,xp,gold,stash,potions,wLv,el,elems,learned,spellSlots,bag,chest,equip,itemId});}
+  function restoreCheckpoint(v){
+    if(!v||v.schema!==1)throw Error('Versión de guardado no compatible.');
+    const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+    if(!integer(v.level,1,MAXLVL)||!['xp','gold','stash','potions','wLv','itemId'].every(k=>integer(v[k],0,1e9)))throw Error('Guardado inválido.');
+    if(!Array.isArray(v.bag)||v.bag.length>BAG_MAX||!Array.isArray(v.chest)||v.chest.length>CHEST_MAX||!v.equip||!v.equip.arma||!WEAPONS[v.equip.arma.type])throw Error('Inventario incompatible.');
+    const allowedSlots=new Set(['arma',...Object.keys(GEAR),'scroll']);
+    const validItem=it=>!!it&&allowedSlots.has(it.slot)&&Object.hasOwn(RARITY,it.rarity)&&integer(it.tier,1,5)&&typeof it.name==='string'&&it.name.length<=150&&it.st&&typeof it.st==='object'&&!it.run&&(it.slot!=='arma'||Object.hasOwn(WEAPONS,it.type))&&(it.slot!=='scroll'||Object.hasOwn(SPELLS,it.spell));
+    if(![...v.bag,...v.chest,...Object.values(v.equip).filter(Boolean)].every(validItem)||Object.keys(v.equip).some(k=>k!=='arma'&&!Object.hasOwn(GEAR,k)))throw Error('Objetos incompatibles.');
+    if(!v.el||!Object.keys(ELEMS).every(k=>integer(v.el[k],0,10))||!Array.isArray(v.elems)||v.elems.length!==2||v.elems.some(k=>k!==null&&!Object.hasOwn(ELEMS,k)))throw Error('Elementos incompatibles.');
+    if(!v.learned||Object.entries(v.learned).some(([k,n])=>!Object.hasOwn(SPELLS,k)||!integer(n,1,5))||!Array.isArray(v.spellSlots)||v.spellSlots.length!==5||v.spellSlots.some(k=>k!==null&&!Object.hasOwn(v.learned,k)))throw Error('Hechizos incompatibles.');
+    level=v.level;xp=v.xp;gold=v.gold;stash=v.stash;potions=v.potions;wLv=v.wLv;el=clone(v.el);elems=clone(v.elems);learned=clone(v.learned);spellSlots=clone(v.spellSlots);bag=clone(v.bag);chest=clone(v.chest);equip=clone(v.equip);wpn=equip.arma.type;
+    itemId=Math.max(v.itemId,0,...[...bag,...chest,...Object.values(equip).filter(Boolean)].map(i=>Number(i.id)||0));
+    player.speed=210+5*(level-1);recalc();player.hp=player.maxHp;player.mana=player.maxMana;updateHud();
+  }
+  function showAccount(message,logged=false){
+    running=false;menu='account';cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);
+    $('account-screen').hidden=false;$('account-form').hidden=logged;$('account-signout').hidden=!logged;
+    $('account-password').value='';accountMessage(message);status('');
+  }
+  function authLock(b){authBusy=b;for(const id of ['account-login','account-register','account-recover','account-signout'])$(id).disabled=b;}
+  function redirectHere(){return location.origin+location.pathname;}
+  async function loadAccount(user){
+    cloudReady=false;cloudUser=user;cloudRev=0;cloudLast='';cloudConflict=false;
+    showAccount('Cargando tu personaje…',true);
+    try{
+      const {data,error}=await cloud.from('elementum_solo_saves').select('state,revision').eq('user_id',user.id).maybeSingle();
+      if(error)throw error;
+      reset();if(data){restoreCheckpoint(data.state);cloudRev=data.revision;cloudLast=JSON.stringify(checkpoint());}
+      cloudReady=true;
+      if(!data&&!await saveSafe())throw Error('No se pudo crear el guardado.');
+      $('account-screen').hidden=true;menu=null;resume();status('Guardado en la nube');
+    }catch(e){cloudReady=false;showAccount('No se pudo cargar el progreso. Comprobá la conexión y la configuración de Supabase. No se sobrescribió tu guardado.',true);}
+  }
+  async function saveSafe(){
+    if(!cloudReady||!cloudUser||cloudConflict||zone==='dungeon')return false;
+    if(cloudBusy){await cloudBusy;return saveSafe();}
+    const state=checkpoint(),encoded=JSON.stringify(state);
+    if(cloudRev&&encoded===cloudLast)return true;
+    const userId=cloudUser.id,rev=cloudRev;
+    status('Guardando…');
+    cloudBusy=(async()=>{
+      try{
+        const q=cloud.from('elementum_solo_saves');
+        const result=rev?await q.update({state,revision:rev+1,updated_at:new Date().toISOString()}).eq('user_id',userId).eq('revision',rev).select('revision').maybeSingle():await q.insert({user_id:userId,state,revision:1}).select('revision').single();
+        if(result.error){if(result.error.code==='23505')cloudConflict=true;throw result.error;}
+        if(!result.data){cloudConflict=true;throw Error('Conflicto de guardado');}
+        cloudRev=result.data.revision;cloudLast=encoded;status('Guardado en la nube');return true;
+      }catch(e){
+        status(cloudConflict?'Guardado en conflicto · iniciá sesión de nuevo':'Sin conexión · guardado pendiente');
+        if(cloudConflict){cloudReady=false;showAccount('La cuenta se modificó desde otra sesión. Cerrá sesión y volvé a entrar para cargar la versión actual. No se sobrescribió el progreso.',true);}
+        return false;
+      }
+    })();
+    const result=await cloudBusy;cloudBusy=null;return result;
+  }
+  async function enterCloudDungeon(){
+    if(entering||!cloudReady||fade.dir)return;entering=true;
+    try{if(await saveSafe()){transition(()=>{room=1;runXp=0;goZone('dungeon');});}else note('No se pudo guardar. Reintentá antes de entrar.');}finally{entering=false;}
+  }
+  async function leaveAccount(){
+    if(authBusy)return;authLock(true);
+    try{
+      if(cloudReady&&zone!=='dungeon'&&!await saveSafe()){note('No se pudo guardar. Reintentá.');return;}
+      if(cloudBusy)await cloudBusy;
+      const {error}=await cloud.auth.signOut({scope:'local'});if(error)throw error;
+      cloudReady=false;cloudUser=null;cloudRev=0;cloudLast='';reset();showAccount('Sesión cerrada.');
+    }catch(e){if($('account-screen').hidden)note('No se pudo cerrar sesión.');else accountMessage('No se pudo cerrar sesión. Reintentá.');}finally{authLock(false);}
+  }
+  async function accountAction(kind){
+    if(authBusy||!cloud)return;
+    const email=$('account-email').value.trim(),password=$('account-password').value;
+    if(kind==='recover'){if(!$('account-email').checkValidity()){accountMessage('Ingresá un correo válido.');return;}}
+    else if(!$('account-form').reportValidity())return;
+    authLock(true);accountMessage('Conectando…');
+    try{
+      if(kind==='recover'){const {error}=await cloud.auth.resetPasswordForEmail(email,{redirectTo:redirectHere()});if(error)throw error;accountMessage('Si existe una cuenta, recibirás un correo de recuperación.');}
+      else if(recovering){const {error}=await cloud.auth.updateUser({password});if(error)throw error;recovering=false;const {data}=await cloud.auth.getUser();if(!data.user)throw Error('Sin sesión');await loadAccount(data.user);}
+      else{
+        const result=kind==='register'?await cloud.auth.signUp({email,password,options:{emailRedirectTo:redirectHere()}}):await cloud.auth.signInWithPassword({email,password});
+        if(result.error)throw result.error;
+        if(result.data.session&&result.data.user)await loadAccount(result.data.user);
+        else accountMessage('Revisá tu correo para confirmar el registro. Después iniciá sesión.');
+      }
+    }catch(e){accountMessage('No se pudo completar la operación. Revisá tus datos, la conexión o la confirmación del correo.');}
+    finally{$('account-password').value='';authLock(false);}
+  }
+  async function bootCloud(){
+    reset();showStart();if(!cloud){accountMessage('No se pudo cargar Supabase. Revisá tu conexión.');return;}
+    $('account-form').onsubmit=e=>{e.preventDefault();accountAction('login');};
+    $('account-register').onclick=()=>accountAction('register');
+    $('account-recover').onclick=()=>accountAction('recover');
+    $('account-signout').onclick=()=>leaveAccount();
+    cloud.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovering=true;showAccount('Ingresá tu nueva contraseña.');$('account-email').value=session.user.email||'';$('account-login').textContent='Cambiar contraseña';$('account-register').hidden=true;$('account-recover').hidden=true; }else if(event==='SIGNED_OUT'&&!authBusy){cloudReady=false;cloudUser=null;showAccount('Sesión cerrada.');}});
+    try{const {data,error}=await cloud.auth.getSession();if(error)throw error;if(data.session&&!recovering){authLock(true);await loadAccount(data.session.user);}}
+    catch(e){accountMessage('No se pudo recuperar la sesión. Iniciá sesión de nuevo.');}finally{authLock(false);}
+  }
+  setInterval(()=>{if(cloudReady&&zone!=='dungeon'&&!entering&&!authBusy&&!cloudBusy)saveSafe();},2500);
+  window.addEventListener('beforeunload',e=>{if(cloudReady&&zone!=='dungeon'&&(cloudBusy||JSON.stringify(checkpoint())!==cloudLast)){e.preventDefault();e.returnValue='';}});
+  bootCloud();requestAnimationFrame(loop);
 })();
 </script>
 </body>
