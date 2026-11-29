@@ -171,7 +171,7 @@
   const rankPower=r=>1+.25*(r-1);
   const primary=()=>elems[0];
   const basicDamage=()=>stats().dmg*(primary()?1.10*ed(primary()):1);
-  let running=false,last=0,elapsed=0,attackTimer=0,attackCooldown=0,shake=0;
+  let running=false,last=0,elapsed=0,attackTimer=0,attackCooldown=0,shake=0,attackAnim=null,bowHold=0;
   let GT,el={},runXp=0,toast=null,smithStock=null,chest=[],loot=[],bag=[],zone='aldea',WW=W,WH=H,cam={x:0,y:0},fade={a:0,dir:0,cb:null},holdAtk=false,rollCd=0,near=null,potions=0,stash=0,mouse={x:0,y:0,on:false},map,cx=0,cy=0,equip,menu=null,player,enemies,particles,projectiles,fx,xp,level,room,gold,wpn='espada',wLv,elems,cd,atkFx=null;
   const $=id=>document.getElementById(id);
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -182,7 +182,7 @@
     player={x:W/2,y:H/2+80,r:13,hp:100,maxHp:100,speed:210,mana:100,maxMana:100,faceX:0,faceY:-1,invuln:0,shield:0};
     equip={casco:null,amuleto:null,torso:null,guantes:null,anillo1:null,anillo2:null,pantalones:null,botas:null,
       arma:startWeapon(),mano2:null};bag=[];loot=[];el={fuego:0,agua:0,tierra:0,aire:0};runXp=0;toast=null;smithStock=null;chest=[];particles=[];projectiles=[];fx=[];xp=0;level=1;room=1;gold=0;potions=0;stash=0;wLv=0;elems=[null,null];cd=[0,0];learned={};spellSlots=Array(5).fill(null);spellCd={};elementStock=null;selectedScroll=null;fusionIds=[];bookSlot=0;
-    attackTimer=0;attackCooldown=0;shake=0;atkFx=null;fade.a=0;fade.dir=0;if(TESTER){level=5;player.speed=230;for(const t of Object.keys(WEAPONS))bag.push(genItem('arma',1,'comun',t));for(const slot of Object.keys(GEAR))bag.push(genItem(slot));for(let i=0;i<3;i++)bag.push(scrollItem('fireball',1));gold=250;}   // modo tester
+    attackTimer=0;attackCooldown=0;shake=0;atkFx=null;attackAnim=null;bowHold=0;fade.a=0;fade.dir=0;if(TESTER){level=5;player.speed=230;for(const t of Object.keys(WEAPONS))bag.push(genItem('arma',1,'comun',t));for(const slot of Object.keys(GEAR))bag.push(genItem(slot));for(let i=0;i<3;i++)bag.push(scrollItem('fireball',1));gold=250;}   // modo tester
     rollCd=0;recalc();player.hp=player.maxHp;goZone('aldea');updateHud();
   }
   function spawnRoom(n,elite=false){
@@ -212,20 +212,40 @@
     if(!enemies.length&&zone==='dungeon'){const rr=curRoom();if(rr.wave<rr.waves){rr.wave++;spawnRoom(rr.n+rr.wave-1,rr.type==='final');note('Oleada '+rr.wave+'/'+rr.waves);}else{rr.state='completada';rr.cleared=true;rr.rewarded=true;gold+=5+room;}}
     updateHud();checkFlow();
   }
-  function attack(){
-    if(!running||fade.dir||player.roll||attackCooldown>0||zone!=='dungeon')return;
-    const w=WEAPONS[wpn],S=stats(),ang=Math.atan2(player.faceY,player.faceX);
-    attackCooldown=1/S.as;attackTimer=.18;sfx('atk');            // velocidad de ataque
-    const crit=()=>Math.random()<S.crit;               // probabilidad de crítico (x1.5)
-    if(w.proj){const c=crit();atkFx=null;                         // velocidad de proyectil y alcance
-      projectiles.push({x:player.x,y:player.y,vx:Math.cos(ang)*S.pspd,vy:Math.sin(ang)*S.pspd,life:S.reach/S.pspd,dmg:basicDamage()*(c?1.5:1),c,element:primary(),magic:wpn==='varita'||wpn==='baston'});return;}
-    atkFx={ang,reach:S.reach,arc:w.arc};
-    for(const e of enemies){
-      const dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy);
-      let da=Math.abs(Math.atan2(dy,dx)-ang);if(da>Math.PI)da=2*Math.PI-da;
-      if(d<S.reach+e.r&&(w.arc>=6||da<=w.arc/2)){const c=crit();hit(e,basicDamage()*(c?1.5:1),c,primary());}
+  // Animación de ataque separada de su resolución: un impacto por ciclo.
+  const ATTACK_STYLE={
+    espada_corta:{duration:.24,hit:.37,swing:1.55},espada:{duration:.35,hit:.44,swing:2.05},
+    lanza:{duration:.34,hit:.48,swing:0},martillo:{duration:.64,hit:.56,swing:2.6},
+    arco:{duration:.42,hit:.56,swing:0},varita:{duration:.25,hit:.44,swing:0},baston:{duration:.40,hit:.55,swing:0}
+  };
+  function cancelAttack(){attackAnim=null;attackTimer=0;atkFx=null;bowHold=0;holdAtk=false;}
+  function attack(charge=0){
+    if(!running||fade.dir||player.roll||attackCooldown>0||attackAnim||zone!=='dungeon')return false;
+    const w=WEAPONS[wpn],S=stats(),ang=Math.atan2(player.faceY,player.faceX),style=ATTACK_STYLE[wpn];
+    const duration=Math.min(style.duration,.94/S.as),strike=duration*style.hit;
+    attackCooldown=1/S.as;
+    attackAnim={weapon:wpn,ang,t:wpn==='arco'?Math.min(strike,charge):0,duration,strike,hit:false,reach:S.reach,arc:w.arc,dmg:basicDamage(),crit:S.crit,pspd:S.pspd,element:primary(),swing:style.swing};
+    return true;
+  }
+  function resolveAttack(a){
+    if(a.hit)return;a.hit=true;sfx('atk');
+    const w=WEAPONS[a.weapon],crit=()=>Math.random()<a.crit,col=a.element?ELEMS[a.element].c:'#e4e6ed';
+    if(w.proj){
+      const c=crit(),dx=Math.cos(a.ang),dy=Math.sin(a.ang),offset=19;
+      projectiles.push({x:player.x+dx*offset,y:player.y+dy*offset,vx:dx*a.pspd,vy:dy*a.pspd,life:Math.max(1,a.reach-offset)/a.pspd,dmg:a.dmg*(c?1.5:1),c,element:a.element,magic:a.weapon!=='arco',arrow:a.weapon==='arco'});
+      spawnBurst(player.x+dx*offset,player.y+dy*offset,col,4);return;
     }
-    shake=2;killCheck();
+    for(const e of enemies){
+      const dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy);let da=Math.abs(Math.atan2(dy,dx)-a.ang);if(da>Math.PI)da=2*Math.PI-da;
+      if(d<a.reach+e.r&&(a.arc>=6||da<=a.arc/2)){const c=crit();hit(e,a.dmg*(c?1.5:1),c,a.element);}
+    }
+    shake=a.weapon==='martillo'?4:2;killCheck();
+  }
+  function tickAttack(dt){
+    if(holdAtk&&wpn==='arco'&&!player.roll&&attackCooldown<=0&&!attackAnim)bowHold=Math.min(.35,bowHold+dt);
+    if(!attackAnim)return;const a=attackAnim;if(a.weapon!==wpn||player.roll){cancelAttack();return;}a.t+=dt;
+    if(!a.hit&&a.t>=a.strike)resolveAttack(a);
+    if(a.t>=a.duration)attackAnim=null;
   }
   function spellReason(id){
     const a=SPELLS[id];if(!a||!learned[id])return 'No aprendido';
@@ -245,7 +265,7 @@
   function explode(p){const a=SPELLS[p.spell];fx.push({x:p.x,y:p.y,rmax:a.radius,life:.35,max:.35,color:ELEMS[a.element].c});spawnBurst(p.x,p.y,ELEMS[a.element].c,18);
     for(const e of enemies)if(Math.hypot(e.x-p.x,e.y-p.y)<=a.radius+e.r)hit(e,p.dmg,false,a.element);
   }
-  function modal(t,txt,opts,html){holdAtk=false;Object.keys(keys).forEach(k=>keys[k]=false);hideTip();$('modal-controls').hidden=!!menu||t!=='Elementum';$('bottom').hidden=true;$('mdl').classList.toggle('wide',menu==='inv'||menu==='shop'||menu==='book'||menu==='pas');$('mdl').classList.toggle('inventory-panel',menu==='inv');
+  function modal(t,txt,opts,html){holdAtk=false;bowHold=0;Object.keys(keys).forEach(k=>keys[k]=false);hideTip();$('modal-controls').hidden=!!menu||t!=='Elementum';$('bottom').hidden=true;$('mdl').classList.toggle('wide',menu==='inv'||menu==='shop'||menu==='book'||menu==='pas');$('mdl').classList.toggle('inventory-panel',menu==='inv');
     $('modal-title').textContent=t;$('modal-text').textContent=txt;$('info').innerHTML=html||'';const c=$('choices');c.innerHTML='';
     for(const o of opts){const b=document.createElement('button');b.textContent=o.l;b.disabled=!!o.off;b.onclick=o.f;c.appendChild(b);}
     $('overlay').classList.remove('hidden');running=false;bindTips();
@@ -347,7 +367,7 @@
   const PRE_DOORS=[200,450,700,950,1200];   // 5 puertas; solo la 0 (izquierda) está abierta = Zona 1
   function goZone(z,from){
     zone=z;const h=HUBS[z];WW=h?h.w:W;WH=h?h.h:H;
-    enemies=[];projectiles=[];fx=[];particles=[];loot=[];player.roll=null;
+    enemies=[];projectiles=[];fx=[];particles=[];loot=[];player.roll=null;cancelAttack();
     if(z==='dungeon')newFloor();
     else if(z==='aldea'){player.x=from==='pre'?WW-90:210;player.y=from==='pre'?450:300;}
     else{player.x=from==='dungeon'?200:WW/2;player.y=from==='dungeon'?120:WH-80;}
@@ -362,7 +382,7 @@
     }
   }
   // Transición: fundido a negro → ejecuta cb (cambio de zona) → fundido de vuelta.
-  function transition(cb,speed=2.5){if(fade.dir)return;holdAtk=false;fade.dir=1;fade.cb=cb;fade.speed=speed;}
+  function transition(cb,speed=2.5){if(fade.dir)return;cancelAttack();fade.dir=1;fade.cb=cb;fade.speed=speed;}
   // Movimiento con límites según la zona (y edificios sólidos en la Aldea).
   function moveP(dx,dy){
     const B=zone==='dungeon'?[70,W-70,85,H-65]:[30,WW-30,70,WH-30];
@@ -377,6 +397,7 @@
   function rollIntegral(t){t=clamp(t,0,ROLL_T);if(t<=.16)return 4*t-7.5*t*t;if(t<=.48)return .448+ROLL_LOW*(t-.16);const a=t-.48;return .448+.32*ROLL_LOW+ROLL_LOW*a+(1-ROLL_LOW)*a*a/.44;}
   function roll(){
     if(!running||fade.dir||player.roll||rollCd>0)return;
+    cancelAttack();
     let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
     if(!dx&&!dy){dx=player.faceX;dy=player.faceY;}
     const l=Math.hypot(dx,dy)||1;player.roll={t:0,x:dx/l,y:dy/l};rollCd=ROLL_CD;sfx('roll');
@@ -385,7 +406,7 @@
   const BIND={attack:['mouse0',' '],roll:['shift'],book:['k'],pause:['escape'],inv:['i','tab'],potion:['r'],interact:['f'],passives:['u'],mute:['m']};
   function press(code,rep){
     const is=a=>BIND[a].includes(code);
-    if(is('attack')&&running&&!fade.dir){holdAtk=true;if(!rep&&WEAPONS[wpn].proj)attack();}   // arco: dispara al apretar; melee: ataca al soltar
+    if(is('attack')&&running&&!fade.dir&&!rep){holdAtk=true;bowHold=0;if(WEAPONS[wpn].proj&&wpn!=='arco')attack();}   // arco: dispara al apretar; melee: ataca al soltar
     if(rep)return;
     if(is('roll'))roll();
     if(/^[1-5]$/.test(code))useSkill(Number(code)-1);
@@ -397,7 +418,7 @@
     if(is('potion')&&running&&potions>0&&player.hp<player.maxHp){potions--;heal(40);}
     if(is('interact')&&running&&!fade.dir){if(near)({herrero,tienda,cofre,elementalista})[near.id]();else if(zone==='dungeon'){if(curRoom().type==='treasure'&&chestDistance()<65)openRewardChest();else if(curRoom().type==='final'&&floorDone()&&exitDistance()<65)shop();}}
   }
-  const release=code=>{if(!BIND.attack.includes(code))return;const was=holdAtk;holdAtk=false;if(was&&running&&!WEAPONS[wpn].proj)attack();};   // soltar = golpe como un clic normal
+  const release=code=>{if(!BIND.attack.includes(code))return;const was=holdAtk,charge=bowHold;holdAtk=false;bowHold=0;if(was&&running&&(!WEAPONS[wpn].proj||wpn==='arco'))attack(charge);};   // soltar = golpe como un clic normal
   // ---- Dibujo de los mapas seguros y del HUD
   const label=(t,x,y)=>{ctx.fillStyle='#d5d0c4';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText(t,x,y);};
   const hash2=(x,y)=>((Math.imul(x+17,73856093)^Math.imul(y+31,19349663))>>>0)%997/997;
@@ -519,7 +540,7 @@
   }
   function newFloor(){map=generateFloor(room);cx=4;cy=4;player.x=W/2;player.y=H/2+80;enterRoom();}
   function enterRoom(){
-    const rr=curRoom();rr.seen=true;if(rr.state==='no_visitada')rr.state='visitada';sfx('door');projectiles=[];fx=[];particles=[];enemies=[];loot=rr.loot;player.roll=null;holdAtk=false;attackTimer=0;atkFx=null;
+    const rr=curRoom();rr.seen=true;if(rr.state==='no_visitada')rr.state='visitada';sfx('door');projectiles=[];fx=[];particles=[];enemies=[];loot=rr.loot;player.roll=null;cancelAttack();
     if(rr.type==='treasure'&&!rr.rewarded)note('Sala del cofre · acercate o pulsá F');
     if(['combat','final'].includes(rr.type)&&rr.state!=='completada'){rr.state='activa';rr.wave=1;spawnRoom(rr.n,rr.type==='final');}
   }
@@ -680,7 +701,7 @@
     if(it.slot==='arma'&&WEAPONS[it.type].hands===2&&equip.mano2){   // 2 manos: libera la mano izquierda
       if(bag.length>=BAG_MAX)return note('Mochila llena');bag.push(equip.mano2);equip.mano2=null;}
     const old=equip[it.slot];equip[it.slot]=it;if(old)bag[i]=old;else bag.splice(i,1);
-    if(it.slot==='arma')wpn=it.type;recalc();
+    if(it.slot==='arma'){cancelAttack();wpn=it.type;}recalc();
   }
   // Subir un elemento (máx. 2 elementos distintos, nivel 1-10). Se usa desde el menú de pasivas.
   function elUp(v){if(pts()>0&&el[v]<10&&(el[v]>0||!elems[1])){if(el[v]===0)elems[elems[0]?1:0]=v;el[v]++;}}
@@ -735,6 +756,7 @@
     else moveP(mx*sp*dt,my*sp*dt);
     near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
     if(zone==='dungeon')tryDoors(player.roll?player.roll.x:mx,player.roll?player.roll.y:my);else tryHub();if(fade.dir)return;
+    tickAttack(dt);
     if(zone==='dungeon'&&curRoom().type==='treasure'&&!curRoom().rewarded&&chestDistance()<24&&bag.length<BAG_MAX)openRewardChest();
     for(const e of enemies){
       e.phase+=dt*2;
@@ -805,24 +827,61 @@
       ctx.save();ctx.strokeStyle=col;ctx.globalAlpha=attackTimer>0?.8:.3;ctx.lineWidth=2;ctx.setLineDash([8,8]);
       ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*R,y+Math.sin(a)*R);ctx.stroke();ctx.restore();}
     if(player.shield>0){ctx.strokeStyle=ELEMS.tierra.c;ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,24,0,Math.PI*2);ctx.stroke();}
-    if(attackTimer>0&&atkFx&&atkFx.reach){
+    if(false&&attackTimer>0&&atkFx&&atkFx.reach){
       const a=atkFx.arc>=6?0:atkFx.ang-atkFx.arc/2,b=a+Math.min(atkFx.arc,Math.PI*2);
       ctx.strokeStyle=col;ctx.lineWidth=5;ctx.globalAlpha=.85;ctx.beginPath();ctx.arc(x,y,atkFx.reach,a,b);ctx.stroke();
       ctx.globalAlpha=.18;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,atkFx.reach,a,b);ctx.fill();ctx.globalAlpha=1;
     }
   }
+  // Usa los mismos sprites de inventario sobre el héroe, con una pose distinta por arma.
+  function worldSprite(key,x,y,angle,scale=1,pivotX=12,pivotY=12){
+    const art=itemSprite(key),co=Math.cos(angle),si=Math.sin(angle),size=Math.max(1,Math.round(scale));
+    for(let j=0;j<24;j++)for(let i=0;i<24;i++){const c=art[j][i];if(!c)continue;const dx=(i-pivotX)*scale,dy=(j-pivotY)*scale;rect(x+dx*co-dy*si,y+dx*si+dy*co,size,size,c);}
+  }
+  function pixelLine(x,y,xx,yy,c,w=1){const n=Math.max(Math.abs(xx-x),Math.abs(yy-y),1);for(let i=0;i<=Math.ceil(n);i++){const t=Math.min(1,i/n);rect(x+(xx-x)*t,y+(yy-y)*t,w,w,c);}}
+  function drawArrow(x,y,a,col='#c1d5df',len=16){
+    const dx=Math.cos(a),dy=Math.sin(a),px=-dy,py=dx;
+    pixelLine(x-dx*len,y-dy*len,x,y,'#b48455',2);
+    pixelLine(x-dx*5+px*2,y-dy*5+py*2,x,y,col,2);pixelLine(x-dx*5-px*2,y-dy*5-py*2,x,y,col,2);
+    pixelLine(x-dx*(len-4)+px*3,y-dy*(len-4)+py*3,x-dx*len,y-dy*len,'#e1d6b7',1);pixelLine(x-dx*(len-4)-px*3,y-dy*(len-4)-py*3,x-dx*len,y-dy*len,'#e1d6b7',1);
+  }
   function drawHeld(x,y){
-    const a=Math.atan2(player.faceY,player.faceX);
-    ctx.save();ctx.translate(x,y);ctx.rotate(a);
-    // Frente = +X, lado derecho = +Y y lado izquierdo = -Y.
-    ctx.save();ctx.translate(3,13);ctx.strokeStyle='#47382b';ctx.lineWidth=4;ctx.lineCap='round';
-    const stroke=(x1,y1,x2,y2,c,w)=>{ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();};
-    if(wpn==='arco'){ctx.strokeStyle='#af7946';ctx.lineWidth=4;ctx.beginPath();ctx.arc(4,0,17,-Math.PI/2,Math.PI/2);ctx.stroke();stroke(4,-17,4,17,'#e1d7bc',1);}
-    else if(wpn==='martillo'){stroke(-6,0,26,0,'#805d39',5);rect(21,-10,12,20,'#a4aeb9');}
-    else if(wpn==='baston'||wpn==='varita'){const L=wpn==='baston'?35:19;stroke(-8,0,L,0,'#92643d',4);rect(L-3,-4,8,8,'#9cc9fa');}
-    else if(wpn==='lanza'){stroke(-13,0,38,0,'#a17a4f',4);ctx.fillStyle='#c8d4dc';ctx.beginPath();ctx.moveTo(48,0);ctx.lineTo(34,-5);ctx.lineTo(34,5);ctx.fill();}
-    else{const L=wpn==='daga'?17:wpn==='espada_corta'?25:34;stroke(-5,0,6,0,'#7b5836',5);stroke(6,-6,6,6,'#e7bd72',3);stroke(8,0,L,0,'#d1dae0',5);}
-    ctx.restore();if(equip.mano2){ctx.translate(0,-14);ctx.fillStyle='#766345';ctx.strokeStyle='#d5bb86';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-9,-7);ctx.lineTo(9,-7);ctx.lineTo(8,5);ctx.lineTo(0,12);ctx.lineTo(-8,5);ctx.closePath();ctx.fill();ctx.stroke();}ctx.restore();
+    const a=attackAnim,active=a&&a.weapon===wpn,ang=active?a.ang:Math.atan2(player.faceY,player.faceX);
+    const t=active?clamp(a.t/a.duration,0,1):0,hitT=active?a.strike/a.duration:.5;
+    const phase=active?(t<hitT?t/hitT:1-(t-hitT)/(1-hitT)):0;
+    const dx=Math.cos(ang),dy=Math.sin(ang),sideX=-dy,sideY=dx;
+    let swing=0,thrust=0;
+    if(active){
+      if(a.swing)swing=t<hitT?-a.swing*.65*(1-t/hitT):a.swing*.55*Math.sin((t-hitT)/(1-hitT)*Math.PI);
+      if(wpn==='lanza')thrust=20*phase;
+      if(wpn==='varita'||wpn==='baston')thrust=8*phase;
+    }
+    const gripX=x+dx*(8+thrust)+sideX*9,gripY=y+dy*(8+thrust)+sideY*9;
+    if(wpn==='arco'){
+      // Arco curvado, cuerda que se retrae y flecha preparada antes de salir.
+      const charge=active?(a.hit?0:clamp(t/hitT,0,1)):holdAtk?clamp(bowHold/.22,0,1):0;
+      const bx=x+dx*18,by=y+dy*18,local=(u,v)=>[bx+dx*u+sideX*v,by+dy*u+sideY*v];
+      const curve=[[0,-16],[5,-12],[8,-6],[9,0],[8,6],[5,12],[0,16]];
+      for(let i=1;i<curve.length;i++){let p=local(...curve[i-1]),q=local(...curve[i]);pixelLine(...p,...q,'#10131b',4);pixelLine(...p,...q,'#a57445',2);}
+      const p=local(0,-16),q=local(-12*charge,0),z=local(0,16);pixelLine(...p,...q,'#e5d7ba');pixelLine(...q,...z,'#e5d7ba');
+      if(charge>0||active&&!a.hit){const tip=local(13-8*charge,0);drawArrow(...tip,ang);}
+      rect(bx-2,by-2,4,4,'#ddb28d');
+    }else{
+      const scale=wpn==='varita'?.8:wpn==='espada_corta'?1.1:wpn==='martillo'?1.25:1.45;
+      const pivot=wpn==='varita'?[6,19]:[3,21];
+      worldSprite(wpn,gripX,gripY,ang+Math.PI/4+swing,scale,...pivot);rect(gripX-2,gripY-2,4,4,'#ddb28d');
+      if(active&&a.hit&&t<hitT+.22){
+        const color=a.element?ELEMS[a.element].c:'#d9e3ed';
+        if(wpn==='espada'||wpn==='espada_corta'||wpn==='martillo'){
+          const radius=Math.min(a.reach*.67,wpn==='martillo'?44:38);
+          const span=wpn==='martillo'?2.4:1.8;
+          for(let i=0;i<15;i++){const theta=ang-span/2+span*i/14;rect(x+Math.cos(theta)*radius,y+Math.sin(theta)*radius,3,3,color);}
+        }else if(wpn==='lanza')for(let i=0;i<6;i++)rect(x+dx*(22+i*5),y+dy*(22+i*5),3,3,color);
+        else{const bx=x+dx*26,by=y+dy*26;for(let i=0;i<8;i++){const theta=i*Math.PI/4;rect(bx+Math.cos(theta)*7,by+Math.sin(theta)*7,2,2,color);}}
+      }
+    }
+    // El escudo es siempre la mano izquierda respecto de la dirección del personaje.
+    if(equip.mano2&&WEAPONS[wpn].hands===1){const sa=Math.atan2(player.faceY,player.faceX),lx=x+Math.sin(sa)*14,ly=y-Math.cos(sa)*14;worldSprite('mano2',lx,ly,0,.8);}
   }
   function drawEnemy(e){
     const x=Math.round(e.x),y=Math.round(e.y);rect(x-e.r,y+12,2*e.r,6,'#101615');
@@ -840,7 +899,7 @@
     ctx.globalAlpha=1;
     for(const l of loot)rect(l.x-6,l.y-6+Math.sin(elapsed*4)*2,12,12,RARITY[l.item.rarity].c);
     enemies.forEach(drawEnemy);drawPlayer();
-    for(const p of projectiles){if(p.spell){fireSprite(p.x,p.y,2);for(let i=1;i<=4;i++)rect(p.x-p.vx*.008*i,p.y-p.vy*.008*i+(i%2?3:-3),Math.max(2,5-i),Math.max(2,5-i),['#ffb346','#e66424','#a53222','#783022'][i-1]);}else if(p.magic){for(let i=0;i<5;i++)rect(p.x-p.vx*.006*i,p.y-p.vy*.006*i,4,4,p.element?ELEMS[p.element].c:i<2?'#ffffff':'#c3d4eb');}else rect(p.x-3,p.y-3,6,6,p.element?ELEMS[p.element].c:'#f2dca0');}
+    for(const p of projectiles){if(p.spell){fireSprite(p.x,p.y,2);for(let i=1;i<=4;i++)rect(p.x-p.vx*.008*i,p.y-p.vy*.008*i+(i%2?3:-3),Math.max(2,5-i),Math.max(2,5-i),['#ffb346','#e66424','#a53222','#783022'][i-1]);}else if(p.magic){for(let i=0;i<5;i++)rect(p.x-p.vx*.006*i,p.y-p.vy*.006*i,4,4,p.element?ELEMS[p.element].c:i<2?'#ffffff':'#c3d4eb');}else if(p.arrow)drawArrow(p.x,p.y,Math.atan2(p.vy,p.vx),p.element?ELEMS[p.element].c:'#c1d5df');else rect(p.x-3,p.y-3,6,6,p.element?ELEMS[p.element].c:'#f2dca0');}
     for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);rect(p.x,p.y,p.size,p.size,p.color);}
     ctx.globalAlpha=1;ctx.restore();
     drawHud();
@@ -852,7 +911,7 @@
     if(['tab',' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
     keys[k]=true;press(k,e.repeat);
   });
-  canvas.addEventListener('mousedown',e=>{e.preventDefault();const r=canvas.getBoundingClientRect(),mx=(e.clientX-r.left)*W/r.width,my=(e.clientY-r.top)*H/r.height;
+  canvas.addEventListener('mousedown',e=>{e.preventDefault();const r=canvas.getBoundingClientRect(),mx=(e.clientX-r.left)*W/r.width,my=(e.clientY-r.top)*H/r.height;mouse.x=mx;mouse.y=my;mouse.on=true;const dx=mx+cam.x-player.x,dy=my+cam.y-player.y,len=Math.hypot(dx,dy);if(len>0){player.faceX=dx/len;player.faceY=dy/len;}
     if(running&&e.button===0&&my>=H-60&&my<=H-16&&mx>=W/2-126&&mx<W/2-126+260){const i=Math.floor((mx-(W/2-126))/52);useSkill(i);return;}
     if(running&&e.button===0&&mx>14&&mx<60&&my>H-62&&my<H-6){invMenu();return;}   // clic en la mochila
     press('mouse'+e.button,false);});
