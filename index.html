@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elementum — Prototipo 0.14 · Online beta</title>
+<title>Elementum — Prototipo 0.15 · Cooperativo beta</title>
 <style>
   :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
   * { box-sizing:border-box }
@@ -196,7 +196,7 @@
 </head>
 <body>
 <header>
-  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.14 · Online beta</div></div>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.15 · Online beta</div></div>
   <button id="fs">⛶ Pantalla completa</button></header>
 <div id="game-wrap">
 <canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
@@ -270,7 +270,7 @@
     for(let i=0;i<n;i++){
       let x,y;do{x=80+Math.random()*(W-160);y=100+Math.random()*(H-200);}while(Math.hypot(x-player.x,y-player.y)<200);
       const hp=Math.round((30+room*6)*(elite?1.8:1));
-      enemies.push({x,y,r:(elite?22:16)+Math.random()*3,hp,maxHp:hp,speed:55+Math.random()*20+room*2+(elite?12:0),phase:Math.random()*6,burn:0,slow:0,elite});
+      enemies.push({netId:coopMode?coopSession+':'+coopRoomSerial+':'+(++coopEnemySerial):null,x,y,r:(elite?22:16)+Math.random()*3,hp,maxHp:hp,speed:55+Math.random()*20+room*2+(elite?12:0),phase:Math.random()*6,burn:0,slow:0,elite});
     }
     updateHud();
   }
@@ -279,8 +279,9 @@
     for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=35+Math.random()*110;
       particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.35+Math.random()*.35,max:.7,color,size:3+Math.random()*3});}
   }
-  function hit(e,d,c,element){sfx(c?'crit':'hit');e.hp-=d;spawnBurst(e.x,e.y,c?'#f2dca0':element?ELEMS[element].c:'#a8e8d0',c?12:6);}
+  function hit(e,d,c,element){if(coopMode&&!coopHost){if(e.netId&&coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,enemy:e.netId,damage:d});spawnBurst(e.x,e.y,'#a8e8d0',4);return;}sfx(c?'crit':'hit');e.hp-=d;spawnBurst(e.x,e.y,c?'#f2dca0':element?ELEMS[element].c:'#a8e8d0',c?12:6);}
   function killCheck(){
+    if(coopMode&&!coopHost)return;
     const dead=enemies.filter(e=>e.hp<=0);if(!dead.length)return;
     enemies=enemies.filter(e=>e.hp>0);
     for(const e of dead){
@@ -375,13 +376,14 @@
     if(up){recalc();heal(25);sfx('lvl');note(`¡Nivel ${level}! Tenés ${pts()} punto(s) de elemento disponible(s) · Pasivas (U)`);}
   }
   function endRun(dead){
-    const g=dead?Math.floor(runXp/2):runXp;runXp=0;
+    const g=dead?Math.floor(runXp/2):runXp;runXp=0;if(coopMode&&coopHost)coopXpTotal+=g;
     if(dead){bag=bag.filter(i=>!i.run);for(const k in equip)if(equip[k]&&equip[k].run)equip[k]=k==='arma'?startWeapon():null;wpn=equip.arma.type;}
     else{bag.forEach(i=>delete i.run);for(const k in equip)if(equip[k])delete equip[k].run;}
     recalc();applyXp(g);
   }
   // Fin de piso: reasignar elementos, descender (máx. 5 pisos por zona) o volver cobrando la XP.
   function shop(){
+    if(coopMode&&!coopHost){note('El anfitrión decide cuándo avanzar.');return;}
     if(zone!=='dungeon'||curRoom().type!=='final'||!floorDone()||exitDistance()>=65)return;
     menu='exit';const rc=TESTER?0:20*level,last=room>=MAXFLOORS;
     modal(last?'Zona 1 completada':`Piso ${room} completado`,`Oro: ${gold} · XP de la run: ${runXp} (se cobra al volver)`,[
@@ -461,6 +463,7 @@
   }
   // Salidas de los mapas seguros. Cada cruce usa transición en negro.
   function tryHub(){
+    if(coopMode&&!coopHost){if(zone==='pre'&&player.y<=75&&Math.abs(player.x-PRE_DOORS[0])<45){if(!toast||performance.now()>=toast.until)note('El anfitrión inicia la mazmorra.');return;}}
     if(fade.dir)return;
     if(zone==='aldea'&&player.x>=WW-34&&player.y>400&&player.y<500)transition(()=>goZone('pre','aldea'));
     else if(zone==='pre'){
@@ -586,6 +589,7 @@
     ctx.textAlign='center';ctx.fillStyle='#d5d0c4';ctx.font='13px system-ui';
     if(zone==='dungeon'){ctx.fillText('ZONA 1 · PISO '+room,W/2,24);drawMinimap();}
     else ctx.fillText(zone==='pre'?'PRE-DUNGEON':'ALDEA',W/2,24);
+    if(coopMode){ctx.fillStyle='#e7bd72';ctx.font='11px system-ui';ctx.fillText('COOPERATIVO DE PRUEBA · '+(coopPeers.length+1)+'/4 · '+(coopHost?'Anfitrión':'Invitado'),W/2,42);}
   }
   // ---- Sonido: sintetizado con WebAudio (sin archivos). M = silenciar.
   let AC=null,muted=false;const lastS={};
@@ -637,7 +641,7 @@
   const finalUnlocked=()=>rooms().every(r=>r.type!=='combat'||r.state==='completada');
   const chestDistance=()=>Math.hypot(player.x-W/2,player.y-H/2);
   const exitDistance=()=>Math.hypot(player.x-W/2,player.y-H/2);
-  function openRewardChest(){const rr=curRoom();if(rr.type!=='treasure'||rr.rewarded||chestDistance()>=65)return false;if(bag.length>=BAG_MAX){note('Mochila llena · liberá una ranura');return false;}if(!rr.prize){const tier=Math.min(3,room);rr.prize=Math.random()<.5?genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],tier):scrollItem('fireball',Math.min(5,room));}rr.prize.run=true;bag.push(rr.prize);rr.rewarded=true;rr.state='completada';rr.cleared=true;sfx('pick');note('Cofre: '+rr.prize.name);return true;}
+  function openRewardChest(){if(coopMode&&!coopHost)return false;const rr=curRoom();if(rr.type!=='treasure'||rr.rewarded||chestDistance()>=65)return false;if(bag.length>=BAG_MAX){note('Mochila llena · liberá una ranura');return false;}if(!rr.prize){const tier=Math.min(3,room);rr.prize=Math.random()<.5?genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],tier):scrollItem('fireball',Math.min(5,room));}rr.prize.run=true;if(coopMode)loot.push({x:W/2,y:H/2,item:rr.prize});else bag.push(rr.prize);rr.rewarded=true;rr.state='completada';rr.cleared=true;sfx('pick');note('Cofre: '+rr.prize.name);return true;}
   const doors=()=>Object.fromEntries(Object.entries(DIRS).map(([k,[dx,dy]])=>[k,!!roomAt(cx+dx,cy+dy)]));
   function generateFloor(floor){
     const size=9,grid=Array.from({length:size},()=>Array(size).fill(null)),placed=[];
@@ -649,11 +653,13 @@
   }
   function newFloor(){map=generateFloor(room);cx=4;cy=4;player.x=W/2;player.y=H/2+80;enterRoom();}
   function enterRoom(){
+    if(coopMode&&coopHost)coopRoomSerial++;
     const rr=curRoom();rr.seen=true;if(rr.state==='no_visitada')rr.state='visitada';sfx('door');projectiles=[];fx=[];particles=[];enemies=[];loot=rr.loot;player.roll=null;cancelAttack();
     if(rr.type==='treasure'&&!rr.rewarded)note('Sala del cofre · acercate o pulsá F');
     if(['combat','final'].includes(rr.type)&&rr.state!=='completada'){rr.state='activa';rr.wave=1;spawnRoom(rr.n,rr.type==='final');}
   }
   function tryDoors(mx,my){
+    if(coopMode&&!coopHost)return;
     if(fade.dir||enemies.length||curRoom().state==='activa'||curRoom().type==='final')return;
     const d=doors();let k=null;if(d.n&&my<0&&player.y<=87&&Math.abs(player.x-W/2)<28)k='n';else if(d.s&&my>0&&player.y>=H-67&&Math.abs(player.x-W/2)<28)k='s';else if(d.w&&mx<0&&player.x<=72&&Math.abs(player.y-H/2)<28)k='w';else if(d.e&&mx>0&&player.x>=W-72&&Math.abs(player.y-H/2)<28)k='e';
     if(!k)return;const [dx,dy]=DIRS[k];const next=roomAt(cx+dx,cy+dy);if(next.type==='final'&&!finalUnlocked()){if(!toast||performance.now()>=toast.until)note('Derrotá a los enemigos de las demás salas primero');return;}transition(()=>{cx+=dx;cy+=dy;if(k==='n'){player.x=W/2;player.y=H-105;}if(k==='s'){player.x=W/2;player.y=105;}if(k==='w'){player.x=W-105;player.y=H/2;}if(k==='e'){player.x=105;player.y=H/2;}enterRoom();},7.5);
@@ -723,6 +729,7 @@
   // Pausa (Esc), independiente del inventario.
   function pauseMenu(){
     menu='pause';Object.keys(keys).forEach(k=>keys[k]=false);   // evita teclas "pegadas" al reanudar
+    if(coopMode){modal('Pausa','Cooperativo experimental: recompensas temporales. Salir devuelve tu personaje al último guardado individual.',[{l:'Reanudar',f:resume},{l:'Salir de la prueba cooperativa',f:()=>{stopCoop();resume();}}]);return;}
     modal('Pausa',zone==='dungeon'?'Cerrar sesión descarta la expedición actual y recupera el último guardado seguro.':'Tu progreso se guarda en la nube.',[
       {l:'Reanudar',f:resume},...(zone!=='dungeon'?[{l:'Grupo privado (beta)',f:()=>openParty()}]:[]),{l:'Guardar y cerrar sesión',f:()=>leaveAccount()}]);
   }
@@ -825,6 +832,7 @@
   let selectedEquipSlot=null,dragItem=null;
   function hideDropMenu(){const d=$('drop-menu');if(d)d.hidden=true;}
   function dropObject(it){
+    if(coopMode){note('Descarte manual desactivado durante la prueba cooperativa.');return false;}
     if(zone!=='dungeon'||menu!=='inv'||!it)return false;const i=bag.indexOf(it);if(i<0)return false;
     bag.splice(i,1);const x=clamp(player.x+player.faceX*32,76,W-76),y=clamp(player.y+player.faceY*32,91,H-71);
     loot.push({x,y,item:it,dropped:true,armed:false});hideDropMenu();invMenu();note('Objeto dejado: '+it.name);return true;
@@ -887,15 +895,19 @@
     if(zone==='dungeon'&&curRoom().type==='treasure'&&!curRoom().rewarded&&chestDistance()<24&&bag.length<BAG_MAX)openRewardChest();
     for(const e of enemies){
       e.phase+=dt*2;
-      if(e.burn>0){e.burn-=dt;e.hp-=6*dt;}
-      if(e.slow>0)e.slow-=dt;
-      const dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1,sp2=e.speed*(e.slow>0?.5:1);
-      if(d>player.r+e.r+3){e.x+=dx/d*sp2*dt;e.y+=dy/d*sp2*dt;}
+      if(!coopMode||coopHost){
+        if(e.burn>0){e.burn-=dt;e.hp-=6*dt;}if(e.slow>0)e.slow-=dt;
+        let target=player,dist=Math.hypot(player.x-e.x,player.y-e.y);
+        if(coopMode)for(const peer of coopPeers){const p=peer.pose;if(p.zone==='dungeon'&&p.key===coopKey()){const n=Math.hypot(p.x-e.x,p.y-e.y);if(n<dist){dist=n;target=p;}}}
+        const dx=target.x-e.x,dy=target.y-e.y,d=Math.hypot(dx,dy)||1,sp2=e.speed*(e.slow>0?.5:1);
+        if(d>player.r+e.r+3){e.x+=dx/d*sp2*dt;e.y+=dy/d*sp2*dt;}
+      }
+      const d=Math.hypot(player.x-e.x,player.y-e.y);
       if(d<player.r+e.r+4&&player.invuln<=0&&!player.roll){   // invulnerable mientras salta y cae
         let dmg=e.elite?16:12;
         if(player.shield>0){const ab=Math.min(player.shield,dmg);player.shield-=ab;dmg-=ab;}
         player.hp-=dmg;sfx('hurt');player.invuln=.75;shake=7;spawnBurst(player.x,player.y,'#d76d62',8);
-        if(player.hp<=0){player.hp=0;die();return;}
+        if(player.hp<=0){if(coopMode&&!coopHost){player.hp=player.maxHp;player.x=W/2;player.y=H/2+80;player.invuln=2;note('Prueba cooperativa: reapareciste en la sala.');return;}player.hp=0;die();return;}
       }
     }
     for(const p of projectiles){
@@ -910,7 +922,7 @@
     for(const f of fx)f.life-=dt;fx=fx.filter(f=>f.life>0);
     for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.life-=dt;}
     particles=particles.filter(p=>p.life>0);
-    for(let i=loot.length-1;i>=0;i--){const l=loot[i];   // recoger botín al pasar por encima (si hay lugar en la mochila)
+    if(!coopMode||coopHost)for(let i=loot.length-1;i>=0;i--){const l=loot[i];   // recoger botín al pasar por encima (si hay lugar en la mochila)
       const distance=Math.hypot(l.x-player.x,l.y-player.y);if(l.dropped&&!l.armed){if(distance>50)l.armed=true;continue;}if(distance<26&&bag.length<BAG_MAX){if(!l.dropped)l.item.run=true;bag.push(l.item);loot.splice(i,1);sfx('pick');}}   // run=true: se pierde si morís
     killCheck();
   }
@@ -932,8 +944,8 @@
     for(const [x,y] of [[170,300],[760,430],[300,150],[640,470]]){for(let i=0;i<6;i++)rect(x+i*3,y+i*2,4,2,'#46534d');rect(x+8,y+12,2,5,'#192824');}
   }
   const HERO_PIX=['......kkkk......','.....khhhhk.....','....khhhbhhk....','....khpppphk....','....kppppppk....','....kpwppwpk....','....kppppppk....','.....kppppk.....','...kkddddddkk...','..kdccdddddddk..','..kdcddcdddddk..','..kpdccddddpk..','..kpdddddddpk..','...kddddddk.....','...khyhhhyk.....','...kddddddk.....','...kddkkddk.....','...kddkkddk.....','...kbbkkbbk.....','...kkkkkkkk.....'];
-  function heroFacing(){const x=player.faceX,y=player.faceY;return Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down');}
-  function heroSprite(x,y){const moving=!!(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),bob=moving?Math.round(Math.sin(elapsed*13)):0,dir=heroFacing();
+  function heroFacing(p=player){const x=p.faceX,y=p.faceY;return Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down');}
+  function heroSprite(x,y,p=player){const moving=p!==player?!!p.moving:!!(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),bob=moving?Math.round(Math.sin(elapsed*13)):0,dir=heroFacing(p);
     for(let j=0;j<HERO_PIX.length;j++)for(let i=0;i<HERO_PIX[j].length;i++){
       let p=HERO_PIX[j][i];if(dir==='up'&&j>=3&&j<=7&&p!=='k'&&p!=='.')p=j<7?'h':'b';
       if(dir==='up'&&j>=9&&j<=13&&p==='c')p='d';
@@ -1038,7 +1050,7 @@
     for(const f of fx){const t=1-f.life/f.max,rad=f.rmax*t;ctx.globalAlpha=f.life/f.max;for(let i=0;i<32;i++){const a=i*Math.PI/16;const x=f.x+Math.cos(a)*rad,y=f.y+Math.sin(a)*rad;rect(x,y,4,4,['#a53222','#e66424','#ffb346','#fff0af'][i%4]);if(i%3===0)rect(x-3,y-3,3,3,'#ffb346');}}
     ctx.globalAlpha=1;
     for(const l of loot){const yy=l.y+Math.sin(elapsed*4)*2;worldSprite(l.item.slot==='scroll'?'scroll_'+SPELLS[l.item.spell].element:l.item.slot==='arma'?l.item.type:l.item.slot==='anillo2'?'anillo1':l.item.slot,l.x,yy,0,.8);}
-    enemies.forEach(drawEnemy);drawPlayer();
+    enemies.forEach(drawEnemy);drawCoopPeers();drawPlayer();
     for(const p of projectiles){if(p.spell){fireSprite(p.x,p.y,2);for(let i=1;i<=4;i++)rect(p.x-p.vx*.008*i,p.y-p.vy*.008*i+(i%2?3:-3),Math.max(2,5-i),Math.max(2,5-i),['#ffb346','#e66424','#a53222','#783022'][i-1]);}else if(p.magic){for(let i=0;i<5;i++)rect(p.x-p.vx*.006*i,p.y-p.vy*.006*i,4,4,p.element?ELEMS[p.element].c:i<2?'#ffffff':'#c3d4eb');}else if(p.arrow){drawArrow(p.x,p.y,Math.atan2(p.vy,p.vx),p.element?ELEMS[p.element].c:'#c1d5df');if(p.perfect){const a=Math.atan2(p.vy,p.vx);rect(p.x-Math.cos(a)*7,p.y-Math.sin(a)*7,2,2,'#f4cb70');}}else rect(p.x-3,p.y-3,6,6,p.element?ELEMS[p.element].c:'#f2dca0');}
     for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);rect(p.x,p.y,p.size,p.size,p.color);}
     ctx.globalAlpha=1;ctx.restore();
@@ -1093,7 +1105,7 @@
   function authLock(b){authBusy=b;for(const id of ['account-login','account-register','account-recover','account-signout'])$(id).disabled=b;}
   function redirectHere(){return location.origin+location.pathname;}
   async function loadAccount(user){
-    cloudReady=false;cloudUser=user;cloudRev=0;cloudLast='';cloudConflict=false;partyState=null;partyCode='';partyUntil=0;partyMessage='';
+    if(coopMode)stopCoop();cloudReady=false;cloudUser=user;cloudRev=0;cloudLast='';cloudConflict=false;partyState=null;partyCode='';partyUntil=0;partyMessage='';
     showAccount('Cargando tu personaje…',true);
     try{
       const {data,error}=await cloud.from('elementum_solo_saves').select('state,revision').eq('user_id',user.id).maybeSingle();
@@ -1105,6 +1117,7 @@
     }catch(e){cloudReady=false;showAccount('No se pudo cargar el progreso. Comprobá la conexión y la configuración de Supabase. No se sobrescribió tu guardado.',true);}
   }
   async function saveSafe(){
+    if(coopMode)return false;
     if(!cloudReady||!cloudUser||cloudConflict||zone==='dungeon')return false;
     if(cloudBusy){await cloudBusy;await Promise.resolve();return cloudReady&&!cloudConflict&&zone!=='dungeon'?(JSON.stringify(checkpoint())===cloudLast||saveSafe()):false;}
     const state=checkpoint(),encoded=JSON.stringify(state);
@@ -1127,11 +1140,12 @@
     const result=await cloudBusy;cloudBusy=null;return result;
   }
   async function enterCloudDungeon(){
+    if(coopMode){if(!coopHost){note('El anfitrión inicia la mazmorra.');return;}if(!coopPeers.length){note('Esperá a que tus amigos entren al mundo cooperativo.');return;}transition(()=>{room=1;runXp=0;coopAwards=[];goZone('dungeon');});return;}
     if(entering||!cloudReady||fade.dir)return;entering=true;running=false;cancelAttack();Object.keys(keys).forEach(k=>keys[k]=false);
     try{const saved=await saveSafe();if(cloudReady){running=true;if(saved){transition(()=>{room=1;runXp=0;goZone('dungeon');});}else note('No se pudo guardar. Reintentá antes de entrar.');}}finally{entering=false;}
   }
   async function leaveAccount(){
-    if(authBusy)return;authLock(true);
+    if(authBusy)return;if(coopMode)stopCoop();authLock(true);
     try{
       if(cloudReady&&zone!=='dungeon'&&!await saveSafe()){note('No se pudo guardar. Reintentá.');return;}
       if(cloudBusy)await cloudBusy;
@@ -1162,11 +1176,11 @@
   function renderParty(){
     if(menu!=='party'||!cloudReady)return;
     const p=partyState,member=!!p?.in_party,host=!!p?.host,validCode=partyCode&&Date.now()<partyUntil;
-    const html='<div style="text-align:left;max-width:470px;margin:auto"><p>Vestíbulo de invitaciones · beta. Todavía no permite compartir aldea ni mazmorra. No existe lista pública de jugadores.</p>'+
+    const html='<div style="text-align:left;max-width:470px;margin:auto"><p>Grupo privado · beta cooperativa. Todos deben pulsar Entrar al mundo cooperativo. El anfitrión dirige las mazmorras. Las recompensas de prueba no se guardan.</p>'+
       '<p><b>'+(!p?'Consultando grupo…':member?'Miembros del grupo: '+Number(p.members)+' / 4 · '+(host?'Anfitrión':'Invitado'):'Sin grupo · partida individual')+'</b></p>'+
       (member?(host&&validCode?'<label for="party-code">Invitación de un solo uso (15 minutos)</label><input id="party-code" readonly style="width:100%;font-size:11px" value="'+escHtml(partyCode)+'"><button id="party-copy" type="button">Copiar invitación</button><p>Compartila únicamente con el amigo que quieras invitar. Crear otra invalida esta.</p>':''):'<label for="party-join-code">Invitación de un amigo</label><input id="party-join-code" maxlength="64" autocomplete="off" spellcheck="false" style="width:100%" placeholder="Pegá el código privado">')+
       '<p role="status">'+escHtml(partyMessage)+'</p></div>';
-    const opts=[...(!p?[]:member?[...(host?[{l:'Generar invitación',off:partyBusy||p.members>=4,f:()=>partyAction('invite')}]:[]),{l:host?'Cerrar grupo':'Salir del grupo',off:partyBusy,f:()=>partyAction('leave')}]:[{l:'Crear grupo privado',off:partyBusy,f:()=>partyAction('create')},{l:'Unirme con invitación',off:partyBusy,f:()=>partyAction('join')}]),{l:'Actualizar',off:partyBusy,f:()=>partyAction('status')},{l:'Volver',f:pauseMenu}];
+    const opts=[...(!p?[]:member?[...(host?[{l:'Generar invitación',off:partyBusy||p.members>=4,f:()=>partyAction('invite')}]:[]),{l:'Entrar al mundo cooperativo',off:partyBusy,f:()=>startCoop(host)},{l:host?'Cerrar grupo':'Salir del grupo',off:partyBusy,f:()=>partyAction('leave')}]:[{l:'Crear grupo privado',off:partyBusy,f:()=>partyAction('create')},{l:'Unirme con invitación',off:partyBusy,f:()=>partyAction('join')}]),{l:'Actualizar',off:partyBusy,f:()=>partyAction('status')},{l:'Volver',f:pauseMenu}];
     modal('Grupo privado','Máximo 4 jugadores · Solo invitaciones',opts,html);
     if(validCode&&host){$('party-copy').onclick=async()=>{try{await navigator.clipboard.writeText(partyCode);partyMessage='Invitación copiada.';}catch(e){$('party-code').select();partyMessage='Seleccioná y copiá el código manualmente.';}renderParty();};}
   }
@@ -1185,18 +1199,71 @@
     finally{partyBusy=false;if(cloudUser?.id===userId&&menu==='party')renderParty();}
   }
   function openParty(){if(!cloudReady||zone==='dungeon')return;menu='party';partyMessage='';renderParty();partyAction('status');}
+  // --- Mundo cooperativo temporal, autoridad del anfitrión (no modifica guardados).
+  let coopMode=false,coopHost=false,coopBackup=null,coopBusy=false,coopSession='',coopParty='',coopWorldKey='',coopRoomSerial=0,coopEnemySerial=0,coopSeq=0,coopEvents=[],coopAcks={},coopAwards=[],coopReceived=new Set(),coopPeers=[],coopLastOk=0,coopLastHost=0,coopXpTotal=0,coopXpApplied=0;
+  const coopKey=()=>coopSession+':'+coopRoomSerial;
+  const coopPose=()=>({session:coopSession,zone,key:coopHost?coopKey():coopWorldKey,x:Math.round(player.x),y:Math.round(player.y),faceX:player.faceX,faceY:player.faceY,weapon:wpn,shield:!!equip.mano2,moving:!!(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),attack:!!attackAnim,free:BAG_MAX-bag.length,events:coopHost?[]:coopEvents});
+  function coopSnapshot(){return {session:coopSession,key:coopKey(),zone,room,cx,cy,map:zone==='dungeon'?map:null,enemies:zone==='dungeon'?enemies:[],xp:runXp,completedXp:coopXpTotal,acks:coopAcks,awards:coopAwards};}
+  function validPeer(p){return p&&['aldea','pre','dungeon'].includes(p.zone)&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1500&&p.y>=0&&p.y<=900&&Number.isFinite(p.faceX)&&Number.isFinite(p.faceY)&&typeof p.session==='string'&&p.session.length<100;}
+  async function startCoop(host){
+    if(coopMode||partyBusy||!cloudReady||zone==='dungeon')return;partyBusy=true;
+    try{if(!await saveSafe()){partyMessage='No se pudo guardar antes de entrar.';return;}
+      coopBackup=checkpoint();coopMode=true;coopHost=host;coopSession=crypto.randomUUID();coopParty='';coopRoomSerial=0;coopEnemySerial=0;coopSeq=0;coopEvents=[];coopAcks={};coopAwards=[];coopReceived=new Set();coopPeers=[];coopWorldKey='';coopXpTotal=0;coopXpApplied=0;coopLastOk=Date.now();coopLastHost=Date.now();goZone('aldea');resume();status('Cooperativo de prueba · sin guardado');syncCoop();
+    }finally{partyBusy=false;if(!coopMode&&menu==='party')renderParty();}
+  }
+  function stopCoop(){
+    if(!coopMode)return;const backup=coopBackup;coopMode=false;coopHost=false;coopBackup=null;coopSession='';coopParty='';coopPeers=[];coopEvents=[];coopAwards=[];coopWorldKey='';coopAcks={};coopReceived.clear();reset();if(backup)restoreCheckpoint(backup);status('Guardado individual restaurado');
+  }
+  function processCoopPeers(){
+    if(zone!=='dungeon'||!coopHost)return;const key=coopKey();
+    for(const peer of coopPeers){const p=peer.pose;if(p.zone!=='dungeon'||p.key!==key)continue;
+      if(curRoom().type==='treasure'&&!curRoom().rewarded&&Math.hypot(p.x-W/2,p.y-H/2)<65){const rr=curRoom();rr.prize=rr.prize|| (Math.random()<.5?genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],Math.min(3,room)):scrollItem('fireball',Math.min(5,room)));rr.prize.run=true;loot.push({x:W/2,y:H/2,item:rr.prize});rr.rewarded=true;rr.state='completada';rr.cleared=true;}
+      let ack=coopAcks[peer.id];if(!ack||ack.session!==p.session)ack={session:p.session,seq:0};let applied=0;
+      for(const ev of (Array.isArray(p.events)?p.events.slice(0,24):[])){if(!Number.isSafeInteger(ev.seq)||ev.seq<=ack.seq)continue;ack.seq=ev.seq;if(ev.key!==key||!Number.isFinite(ev.damage)||ev.damage<=0||applied>=5)continue;const e=enemies.find(e=>e.netId===ev.enemy&&e.hp>0);if(!e||Math.hypot(e.x-p.x,e.y-p.y)>700)continue;hit(e,Math.min(150,ev.damage),false,null);applied++;}
+      coopAcks[peer.id]=ack;
+      let free=clamp(Number(p.free)||0,0,BAG_MAX)-coopAwards.filter(a=>a.user===peer.id&&a.session===p.session&&!(Array.isArray(p.received)&&p.received.includes(a.id))).length;
+      for(let i=loot.length-1;i>=0&&free>0&&coopAwards.length<160;i--){const l=loot[i];if(l.dropped||Math.hypot(l.x-p.x,l.y-p.y)>=27)continue;const it=loot.splice(i,1)[0].item;coopAwards.push({id:crypto.randomUUID(),user:peer.id,session:p.session,item:it});free--;}
+    }killCheck();
+  }
+  function applyCoopWorld(w){
+    if(!w||typeof w.key!=='string'||!['aldea','pre','dungeon'].includes(w.zone))return;
+    if(w.zone==='dungeon'&&(!Array.isArray(w.map)||!Array.isArray(w.enemies)||!Number.isInteger(w.cx)||!Number.isInteger(w.cy)||!w.map[w.cy]?.[w.cx]))return;
+    const changing=w.zone==='dungeon'&&(zone!=='dungeon'||coopWorldKey!==w.key);
+    if(w.zone==='dungeon'){
+      if(changing){menu=null;close();zone='dungeon';WW=W;WH=H;player.x=W/2;player.y=H/2+80;player.roll=null;cancelAttack();projectiles=[];particles=[];fx=[];fade.dir=0;fade.a=0;near=null;}
+      room=w.room;cx=w.cx;cy=w.cy;map=w.map;enemies=w.enemies;loot=curRoom().loot;runXp=Number(w.xp)||0;
+    }else if(zone==='dungeon'){goZone(w.zone,'dungeon');runXp=0;resume();}
+    coopWorldKey=w.key;
+    const total=Number(w.completedXp)||0;if(Number.isSafeInteger(total)&&total>=coopXpApplied&&total<=1000000){const delta=total-coopXpApplied;coopXpApplied=total;if(delta)applyXp(delta);}
+    const ack=w.acks?.[cloudUser.id];if(ack?.session===coopSession)coopEvents=coopEvents.filter(e=>e.seq>ack.seq);
+    for(const a of (Array.isArray(w.awards)?w.awards:[])){if(a.user!==cloudUser.id||a.session!==coopSession||coopReceived.has(a.id)||bag.length>=BAG_MAX||!a.item)continue;const it=clone(a.item);it.id=++itemId;it.run=true;bag.push(it);coopReceived.add(a.id);sfx('pick');}
+  }
+  async function syncCoop(){
+    if(!coopMode||coopBusy||!cloudReady)return;coopBusy=true;const session=coopSession;
+    try{const pose=coopPose();pose.received=[...coopReceived];const {data,error}=await cloud.rpc('elementum_coop_sync',{pose_data:pose,world_data:coopHost?coopSnapshot():null});if(!coopMode||session!==coopSession)return;if(error)throw error;
+      if(!data?.in_party||(coopParty&&data.party_id!==coopParty)||data.host!==coopHost){stopCoop();resume();note('El grupo privado ya no está disponible.');return;}coopParty=data.party_id;coopLastOk=Date.now();
+      const old=new Map(coopPeers.map(p=>[p.id,p]));coopPeers=(Array.isArray(data.peers)?data.peers:[]).filter(p=>validPeer(p.pose)).map(p=>{const prev=old.get(p.id),same=prev&&prev.pose.zone===p.pose.zone&&prev.pose.key===p.pose.key;return {...p,rx:same?prev.rx:p.pose.x,ry:same?prev.ry:p.pose.y};});
+      if(coopHost)processCoopPeers();else if(data.world){coopLastHost=Date.now();applyCoopWorld(data.world);}else if(Date.now()-coopLastHost>12000){stopCoop();resume();note('El anfitrión no está conectado al mundo cooperativo.');return;}
+    }catch(e){if(coopMode&&session===coopSession&&Date.now()-coopLastOk>12000){stopCoop();resume();note('Conexión cooperativa perdida. Tu guardado individual está a salvo.');}}
+    finally{coopBusy=false;}
+  }
+  function drawCoopPeers(){
+    if(!coopMode)return;let n=0;
+    for(const peer of coopPeers){const p=peer.pose;n++;if(p.zone!==zone||(zone==='dungeon'&&p.key!==(coopHost?coopKey():coopWorldKey)))continue;peer.rx+=(p.x-peer.rx)*.25;peer.ry+=(p.y-peer.ry)*.25;const x=peer.rx,y=peer.ry,a=Math.atan2(p.faceY,p.faceX);heroSprite(x,y,p);if(Object.hasOwn(WEAPONS,p.weapon))worldSprite(p.weapon,x+Math.cos(a)*10,y+Math.sin(a)*10,a+Math.PI/4,1,3,21);if(p.shield)worldSprite('mano2',x+Math.sin(a)*14,y-Math.cos(a)*14,0,.8);if(p.attack)rect(x+Math.cos(a)*23,y+Math.sin(a)*23,4,4,'#e7bd72');label(peer.host?'Anfitrión':'Compañero '+n,x,y-28);}
+  }
+  setInterval(syncCoop,250);
   async function bootCloud(){
     reset();showStart();if(!cloud){accountMessage('No se pudo cargar Supabase. Revisá tu conexión.');return;}
     $('account-form').onsubmit=e=>{e.preventDefault();accountAction('login');};
     $('account-register').onclick=()=>accountAction('register');
     $('account-recover').onclick=()=>accountAction('recover');
     $('account-signout').onclick=()=>leaveAccount();
-    cloud.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovering=true;showAccount('Ingresá tu nueva contraseña.');$('account-email').value=session.user.email||'';$('account-login').textContent='Cambiar contraseña';$('account-register').hidden=true;$('account-recover').hidden=true; }else if(event==='SIGNED_OUT'&&!authBusy){cloudReady=false;cloudUser=null;showAccount('Sesión cerrada.');}});
+    cloud.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recovering=true;showAccount('Ingresá tu nueva contraseña.');$('account-email').value=session.user.email||'';$('account-login').textContent='Cambiar contraseña';$('account-register').hidden=true;$('account-recover').hidden=true; }else if(event==='SIGNED_OUT'&&!authBusy){if(coopMode)stopCoop();cloudReady=false;cloudUser=null;showAccount('Sesión cerrada.');}});
     try{const {data,error}=await cloud.auth.getSession();if(error)throw error;if(data.session&&!recovering){authLock(true);await loadAccount(data.session.user);}}
     catch(e){accountMessage('No se pudo recuperar la sesión. Iniciá sesión de nuevo.');}finally{authLock(false);}
   }
-  setInterval(()=>{if(cloudReady&&zone!=='dungeon'&&!entering&&!authBusy&&!cloudBusy)saveSafe();},2500);
-  window.addEventListener('beforeunload',e=>{if(cloudReady&&zone!=='dungeon'&&(cloudBusy||JSON.stringify(checkpoint())!==cloudLast)){e.preventDefault();e.returnValue='';}});
+  setInterval(()=>{if(cloudReady&&!coopMode&&zone!=='dungeon'&&!entering&&!authBusy&&!cloudBusy)saveSafe();},2500);
+  window.addEventListener('beforeunload',e=>{if(cloudReady&&!coopMode&&zone!=='dungeon'&&(cloudBusy||JSON.stringify(checkpoint())!==cloudLast)){e.preventDefault();e.returnValue='';}});
   bootCloud();requestAnimationFrame(loop);
 })();
 </script>
