@@ -394,8 +394,8 @@
   // ---- Zonas. Aldea y Pre-dungeon son mapas amplios y seguros (sin enemigos) con cámara; la dungeon es de una pantalla.
   const HUBS={
     aldea:{w:1500,h:900,
-      bld:[[100,90,220,160,'#6b4a3a','Tu casa (respawn)'],[560,90,240,160,'#4a4f66','Herrero'],[1000,90,240,160,'#5a4a6b','Mercader'],[620,690,240,150,'#77503c','Casa del elementalista',true]],
-      npcs:[{id:'herrero',x:680,y:300,c:'#b98a4f',n:'Herrero'},{id:'tienda',x:1120,y:300,c:'#8a6fb0',n:'Mercader'},{id:'cofre',x:400,y:330,c:'#a87945',n:'Cofre'},{id:'elementalista',x:740,y:650,c:'#d06c43',n:'Elementalista'}]},
+      bld:[[100,90,220,160,'#6b4a3a','Tu casa (respawn)'],[560,90,240,190,'#4a4f66','Herrero'],[1000,90,240,160,'#5a4a6b','Mercader'],[620,690,240,150,'#77503c','Casa del elementalista',true]],
+      npcs:[{id:'herrero',x:680,y:207,interactX:680,interactY:306,c:'#b98a4f',n:'Herrero'},{id:'tienda',x:1120,y:300,c:'#8a6fb0',n:'Mercader'},{id:'cofre',x:400,y:330,c:'#a87945',n:'Cofre'},{id:'elementalista',x:740,y:650,c:'#d06c43',n:'Elementalista'}]},
     pre:{w:1400,h:700,bld:[],npcs:[]}};
   const PRE_DOORS=[200,450,700,950,1200];   // 5 puertas; solo la 0 (izquierda) está abierta = Zona 1
   function goZone(z,from){
@@ -474,10 +474,31 @@
     if(!back){rect(x+w-42,y-23,17,30,'#67504a');rect(x+w-46,y-25,25,7,'#a08371');rect(x+w-39,y-16,11,3,'#92706a');}
     label(l,x+w/2,back?y+h+18:y-32);
   }
-  function forgeDecor(){const x=860,y=290;rect(x-30,y-18,62,38,'#4e4941');rect(x-26,y-15,54,30,'#7c7464');for(let i=0;i<4;i++)rect(x-25,y-14+i*7,52,2,'#534940');rect(x-17,y-5,34,21,'#2b2327');fireSprite(x,y+3,2);rect(x-32,y+20,64,5,'#a89a7c');rect(x+54,y-4,38,7,'#b78353');rect(x+58,y+3,5,21,'#6e4b35');rect(x+83,y+3,5,21,'#6e4b35');rect(x+62,y-13,24,7,'#77808a');rect(x+69,y-6,9,7,'#4b535f');rect(x+63,y+1,21,3,'#9aa5ae');}
+  function forgeDecor(n){
+    const x=560,y=90,w=240,h=190;
+    rect(x+7,y+10,w+5,h+5,'#203c2e');rect(x,y,w,h,'#332c29');rect(x+7,y+8,w-14,h-16,'#7c6c54');
+    for(let yy=y+9;yy<y+h-8;yy+=14)for(let xx=x+8;xx<x+w-8;xx+=24){rect(xx,yy,22,12,hash2(xx,yy)>.5?'#776953':'#685c4d');rect(xx,yy,22,2,'#8e7c63');}
+    rect(x-5,y-12,w+10,47,'#382b2c');rect(x-2,y-9,w+4,41,'#72463b');
+    for(let j=0;j<4;j++)for(let i=0;i<12;i++){const xx=x+2+i*20+(j%2?6:0);if(xx+15>x+w)continue;rect(xx,y-7+j*9,15,7,'#9b634b');rect(xx,y-7+j*9,15,2,'#bd8560');}
+    for(const xx of [x+3,x+w-12]){rect(xx,y+34,9,h-42,'#51382e');rect(xx+2,y+34,2,h-42,'#99714e');}
+    rect(x+18,y+47,62,64,'#3f3c3a');rect(x+22,y+49,54,59,'#777a70');
+    for(let i=0;i<6;i++)rect(x+22,y+49+i*9,54,2,'#4b4e49');
+    rect(x+30,y+74,38,28,'#211b20');const f=2+Math.floor(Math.sin(elapsed*8)*1.5);fireSprite(x+49,y+89,Math.max(1,f));rect(x+31,y+101,36,3,'#d0783a');
+    rect(x+37,y+34,24,16,'#535651');rect(x+34,y+33,30,5,'#98968a');
+    rect(x+155,y+47,64,5,'#4d3428');rect(x+155,y+78,64,5,'#4d3428');
+    for(let i=0;i<4;i++){rect(x+160+i*13,y+40,11,6,'#aabac4');rect(x+162+i*13,y+41,7,2,'#d2dbe1');}
+    rect(x+165,y+113,43,9,'#292d34');rect(x+170,y+111,32,5,'#acb8bd');rect(x+178,y+122,15,15,'#5e6570');rect(x+167,y+136,36,6,'#3c434b');
+    npcSprite(n,true);const strike=(Math.sin(elapsed*5)+1)/2;
+    const hx=x+135+strike*16,hy=y+110-strike*25;pixelLine(x+130,y+116,hx,hy,'#ba8b58',4);worldSprite('martillo',hx,hy,-.5+strike*.65,.6,3,21);
+    if(strike<.17){for(let i=0;i<6;i++){const dx=hash2(i,17)*21-10,dy=hash2(i,34)*13;rect(x+170+dx,y+111-dy,2,2,i%2?'#f4ca6b':'#e87838');}}
+    rect(x+15,y+151,w-30,31,'#4c3227');rect(x+11,y+146,w-22,12,'#b17a49');
+    rect(x+13,y+147,w-26,3,'#ddb07a');for(let i=0;i<7;i++)rect(x+18+i*29,y+158,2,22,'#745037');
+    rect(x+28,y+142,19,4,'#a9b5b7');rect(x+174,y+140,20,6,'#9faab0');
+    label('Forja del herrero',x+w/2,y-20);if(n===near)label('F · Comerciar',x+w/2,y+h+40);
+  }
   function gardenDecor(){const x=1215,y=295;for(let i=0;i<2;i++){rect(x,y+i*38,110,31,'#69503a');rect(x+3,y+3+i*38,104,25,'#4c382a');for(let j=0;j<7;j++){const xx=x+10+j*14,yy=y+13+i*38;rect(xx,yy,3,11,'#67975a');rect(xx-4,yy-3,10,6,'#84b368');rect(xx-2,yy-6,6,4,i?'#9d81b4':'#d6a960');}}rect(x-22,y+52,15,14,'#566b6f');rect(x-25,y+50,21,4,'#b8c5bd');}
-  function npcSprite(n){const x=n.x,y=n.y;rect(x-12,y+13,26,5,'#233a2b');rect(x-8,y+7,7,10,'#302d34');rect(x+2,y+7,7,10,'#302d34');rect(x-11,y-8,22,22,'#302c37');rect(x-8,y-7,16,19,n.c);rect(x-10,y-5,5,13,'#c79c77');rect(x+6,y-5,5,13,'#ac805d');rect(x-7,y-20,14,13,'#b18466');rect(x-5,y-18,10,10,'#e2b895');rect(x-5,y-14,2,2,'#312c33');rect(x+3,y-14,2,2,'#312c33');rect(x-8,y-22,16,5,n.id==='herrero'?'#676f7c':n.id==='elementalista'?'#b46c42':'#6d507b');rect(x-8,y+3,16,3,'#5c4334');rect(x-2,y+2,4,4,'#d7ad64');
-    if(n.id==='herrero'){rect(x-6,y-6,12,15,'#866447');rect(x-3,y-5,6,10,'#a77b54');rect(x+13,y-6,3,14,'#8e6242');rect(x+9,y-10,11,6,'#a4a7ad');}if(n.id==='elementalista'){rect(x-10,y-22,20,4,'#d1a26d');rect(x-4,y-29,8,7,'#b46c42');rect(x+14,y-20,3,35,'#9b704d');rect(x+11,y-25,9,8,'#f0ab62');}if(n.id==='tienda'){rect(x+12,y+1,8,9,'#73c8a9');rect(x+14,y-3,4,4,'#d6bf86');}}
+  function npcSprite(n,working=false){const x=n.x,y=n.y;rect(x-12,y+13,26,5,'#233a2b');rect(x-8,y+7,7,10,'#302d34');rect(x+2,y+7,7,10,'#302d34');rect(x-11,y-8,22,22,'#302c37');rect(x-8,y-7,16,19,n.c);rect(x-10,y-5,5,13,'#c79c77');rect(x+6,y-5,5,13,'#ac805d');rect(x-7,y-20,14,13,'#b18466');rect(x-5,y-18,10,10,'#e2b895');rect(x-5,y-14,2,2,'#312c33');rect(x+3,y-14,2,2,'#312c33');rect(x-8,y-22,16,5,n.id==='herrero'?'#676f7c':n.id==='elementalista'?'#b46c42':'#6d507b');rect(x-8,y+3,16,3,'#5c4334');rect(x-2,y+2,4,4,'#d7ad64');
+    if(n.id==='herrero'){rect(x-6,y-6,12,15,'#866447');rect(x-3,y-5,6,10,'#a77b54');if(!working){rect(x+13,y-6,3,14,'#8e6242');rect(x+9,y-10,11,6,'#a4a7ad');}}if(n.id==='elementalista'){rect(x-10,y-22,20,4,'#d1a26d');rect(x-4,y-29,8,7,'#b46c42');rect(x+14,y-20,3,35,'#9b704d');rect(x+11,y-25,9,8,'#f0ab62');}if(n.id==='tienda'){rect(x+12,y+1,8,9,'#73c8a9');rect(x+14,y-3,4,4,'#d6bf86');}}
   function drawHub(){
     const h=HUBS[zone],pre=zone==='pre';rect(0,0,WW,WH,pre?'#24272c':'#38583c');
     for(let y=0;y<WH;y+=tile)for(let x=0;x<WW;x+=tile){const v=hash2(x,y);rect(x,y,tile,tile,pre?(v>.5?'#292d33':'#262a30'):(v>.55?'#3e6042':v>.25?'#38583c':'#35533a'));if(!pre){rect(x+9,y+8,3,5,'#4f7146');rect(x+32,y+29,3,3,'#5e7d4a');}}
@@ -489,9 +510,9 @@
       for(const [x,y] of [[48,85],[370,120],[470,220],[930,120],[1420,130],[55,630],[160,780],[370,720],[495,850],[1000,790],[1110,630],[1380,780],[1450,560]])treeSprite(x,y);
       rect(WW-60,400,60,100,'#b39a70');label('Pre-dungeon →',WW-100,390);
     }
-    for(const[x,y,w,hh,c,l,back]of h.bld)roofHouse(x,y,w,hh,c,l,back);
-    if(!pre){forgeDecor();gardenDecor();}
-    for(const n of h.npcs){if(n.id==='cofre')chestSprite(n.x,n.y);else npcSprite(n);label(n.n,n.x,n.y-34);if(n===near)label('F: interactuar',n.x,n.y+36);}
+    for(const[x,y,w,hh,c,l,back]of h.bld)if(l!=='Herrero')roofHouse(x,y,w,hh,c,l,back);
+    if(!pre){forgeDecor(h.npcs.find(n=>n.id==='herrero'));gardenDecor();}
+    for(const n of h.npcs){if(n.id==='herrero')continue;if(n.id==='cofre')chestSprite(n.x,n.y);else npcSprite(n);label(n.n,n.x,n.y-34);if(n===near)label('F: interactuar',n.x,n.y+36);}
     if(pre){PRE_DOORS.forEach((x,i)=>{const open=i===0;rect(x-45,0,90,65,'#59616a');rect(x-40,0,80,60,open?'#0e1316':'#7a3b32');if(!open)for(let b=0;b<5;b++)rect(x-34+b*16,0,4,60,'#b98a4f');label('Zona '+(i+1),x,80);});rect(WW/2-60,WH-30,120,30,'#6b5b43');label('↓ Aldea',WW/2,WH-40);}
     ctx.strokeStyle='#56605a';ctx.lineWidth=6;ctx.strokeRect(0,0,WW,WH);
   }
@@ -805,7 +826,7 @@
     const sp=player.speed*(1+GT.ms);
     if(player.roll){const r=player.roll;const step=Math.min(dt,ROLL_T-r.t);const dist=sp*(rollIntegral(r.t+step)-rollIntegral(r.t));r.t+=step;moveP(r.x*dist,r.y*dist);if(r.t>=ROLL_T)player.roll=null;}
     else moveP(mx*sp*dt,my*sp*dt);
-    near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
+    near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>n.id==='herrero'?Math.abs(player.x-n.interactX)<82&&player.y>=290&&player.y<345:Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
     if(zone==='dungeon')tryDoors(player.roll?player.roll.x:mx,player.roll?player.roll.y:my);else tryHub();if(fade.dir)return;
     tickAttack(dt);
     if(zone==='dungeon'&&curRoom().type==='treasure'&&!curRoom().rewarded&&chestDistance()<24&&bag.length<BAG_MAX)openRewardChest();
