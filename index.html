@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elementum — Prototipo 0.9</title>
+<title>Elementum — Prototipo 0.10</title>
 <style>
   :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
   * { box-sizing:border-box }
@@ -84,7 +84,7 @@
 </head>
 <body>
 <header>
-  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.9</div></div>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.10</div></div>
   <button id="fs">⛶ Pantalla completa</button></header>
 <div id="game-wrap">
 <canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
@@ -139,12 +139,12 @@
     attackTimer=0;attackCooldown=0;shake=0;atkFx=null;fade.a=0;fade.dir=0;if(TESTER){level=5;player.speed=230;for(const t of Object.keys(WEAPONS))bag.push(genItem('arma',1,'comun',t));for(const slot of Object.keys(GEAR))bag.push(genItem(slot));for(let i=0;i<3;i++)bag.push(scrollItem('fireball',1));gold=250;}   // modo tester
     rollCd=0;recalc();player.hp=player.maxHp;goZone('aldea');updateHud();
   }
-  function spawnRoom(n){
+  function spawnRoom(n,elite=false){
     enemies=[];
     for(let i=0;i<n;i++){
       let x,y;do{x=80+Math.random()*(W-160);y=100+Math.random()*(H-200);}while(Math.hypot(x-player.x,y-player.y)<200);
-      const hp=30+room*6;
-      enemies.push({x,y,r:16+Math.random()*3,hp,maxHp:hp,speed:55+Math.random()*20+room*2,phase:Math.random()*6,burn:0,slow:0});
+      const hp=Math.round((30+room*6)*(elite?1.8:1));
+      enemies.push({x,y,r:(elite?22:16)+Math.random()*3,hp,maxHp:hp,speed:55+Math.random()*20+room*2+(elite?12:0),phase:Math.random()*6,burn:0,slow:0,elite});
     }
     updateHud();
   }
@@ -158,12 +158,12 @@
     const dead=enemies.filter(e=>e.hp<=0);if(!dead.length)return;
     enemies=enemies.filter(e=>e.hp>0);
     for(const e of dead){
-      spawnBurst(e.x,e.y,'#80c58c',14);runXp+=8;if(Math.random()<.35)dropLoot(e.x,e.y);if(Math.random()<.12)loot.push({x:e.x+12,y:e.y,item:scrollItem('fireball',Math.min(5,room))}); // drop SOLO de prueba
+      spawnBurst(e.x,e.y,'#80c58c',14);runXp+=e.elite?14:8;if(Math.random()<.35)dropLoot(e.x,e.y);if(Math.random()<.12)loot.push({x:e.x+12,y:e.y,item:scrollItem('fireball',Math.min(5,room))}); // drop SOLO de prueba
       gold+=3+(Math.random()*4|0)+room;
 
     }
     
-    if(!enemies.length&&zone==='dungeon'){const rr=curRoom();if(rr.wave<rr.waves){rr.wave++;spawnRoom(rr.n+rr.wave-1);note('Oleada '+rr.wave+'/'+rr.waves);}else{rr.state='completada';rr.cleared=true;rr.rewarded=true;gold+=5+room;}}
+    if(!enemies.length&&zone==='dungeon'){const rr=curRoom();if(rr.wave<rr.waves){rr.wave++;spawnRoom(rr.n+rr.wave-1,rr.type==='final');note('Oleada '+rr.wave+'/'+rr.waves);}else{rr.state='completada';rr.cleared=true;rr.rewarded=true;gold+=5+room;}}
     updateHud();checkFlow();
   }
   function attack(){
@@ -209,7 +209,7 @@
     menu=null;reset();
     modal('Elementum','Explorá la Aldea, prepará tu equipo y entrá a la Pre-dungeon. Siempre empezás con una espada corta.',[{l:'Comenzar',f:close}]);
   }
-  function checkFlow(){if(zone==='dungeon'&&!enemies.length&&floorDone())note('Piso completado · F para continuar (recogé el botín primero)');}   // la tienda aparece solo al despejar el piso
+  function checkFlow(){if(zone==='dungeon'&&!enemies.length&&floorDone())note('Salida abierta · F junto a la escalera');}   // la tienda aparece solo al despejar el piso
   const note=t=>{toast={txt:t,until:performance.now()+3500};};
   const pts=()=>level-1-Object.values(el).reduce((a,b)=>a+b,0);          // puntos de elemento sin gastar
   const startWeapon=()=>({slot:'arma',type:'espada_corta',name:'Espada corta',rarity:'comun',tier:1,st:{}});
@@ -228,11 +228,12 @@
   }
   // Fin de piso: reasignar elementos, descender (máx. 5 pisos por zona) o volver cobrando la XP.
   function shop(){
-    const rc=TESTER?0:20*level,last=room>=MAXFLOORS;
+    if(zone!=='dungeon'||curRoom().type!=='final'||!floorDone()||exitDistance()>=65)return;
+    menu='exit';const rc=TESTER?0:20*level,last=room>=MAXFLOORS;
     modal(last?'Zona 1 completada':`Piso ${room} completado`,`Oro: ${gold} · XP de la run: ${runXp} (se cobra al volver)`,[
       {l:`Reasignar elementos (${rc} oro)`,off:!elems[0]||gold<rc,f:()=>{gold-=rc;el={fuego:0,agua:0,tierra:0,aire:0};elems=[null,null];cd=[0,0];shop();}},
-      ...(last?[]:[{l:'Descender al piso '+(room+1),f:()=>{close();transition(()=>{room++;heal(20);newFloor();});}}]),
-      {l:'Volver a la Pre-dungeon (cobrar XP)',f:()=>{close();transition(()=>{endRun(false);room=1;goZone('pre','dungeon');});}}]);
+      ...(last?[]:[{l:'Descender al piso '+(room+1),f:()=>{resume();transition(()=>{room++;heal(20);newFloor();});}}]),
+      {l:'Volver a la Pre-dungeon (cobrar XP)',f:()=>{resume();transition(()=>{endRun(false);room=1;goZone('pre','dungeon');});}}]);
   }
   const CHEST_MAX=24,sellPrice=it=>15*it.tier+5;   // el precio de venta depende del tier
   const grid=(arr,act,total,price)=>Array.from({length:total},(_,i)=>cellH(arr[i],act+':'+i,'',arr[i]&&price?price(arr[i]):null));
@@ -315,7 +316,7 @@
     }
   }
   // Transición: fundido a negro → ejecuta cb (cambio de zona) → fundido de vuelta.
-  function transition(cb){if(fade.dir)return;holdAtk=false;fade.dir=1;fade.cb=cb;}
+  function transition(cb,speed=2.5){if(fade.dir)return;holdAtk=false;fade.dir=1;fade.cb=cb;fade.speed=speed;}
   // Movimiento con límites según la zona (y edificios sólidos en la Aldea).
   function moveP(dx,dy){
     const B=zone==='dungeon'?[70,W-70,85,H-65]:[30,WW-30,70,WH-30];
@@ -348,7 +349,7 @@
     if(is('passives')){if(menu==='pas')resume();else if(running||menu==='inv'||menu==='book')passMenu();}
     if(is('mute')){muted=!muted;note(muted?'Sonido: apagado':'Sonido: encendido');}
     if(is('potion')&&running&&potions>0&&player.hp<player.maxHp){potions--;heal(40);}
-    if(is('interact')&&running&&!fade.dir){if(near)({herrero,tienda,cofre,elementalista})[near.id]();else if(zone==='dungeon'&&floorDone())shop();}
+    if(is('interact')&&running&&!fade.dir){if(near)({herrero,tienda,cofre,elementalista})[near.id]();else if(zone==='dungeon'){if(curRoom().type==='treasure'&&chestDistance()<65)openRewardChest();else if(curRoom().type==='final'&&floorDone()&&exitDistance()<65)shop();}}
   }
   const release=code=>{if(!BIND.attack.includes(code))return;const was=holdAtk;holdAtk=false;if(was&&running&&!WEAPONS[wpn].proj)attack();};   // soltar = golpe como un clic normal
   // ---- Dibujo de los mapas seguros y del HUD
@@ -429,40 +430,44 @@
   const curRoom=()=>map[cy][cx];
   const roomAt=(x,y)=>map?.[y]?.[x]||null;
   const rooms=()=>map.flat().filter(Boolean);
-  const floorDone=()=>rooms().every(r=>r.type!=='combat'||r.state==='completada')&&rooms().some(r=>r.type==='treasure'&&r.state==='completada');
+  const floorDone=()=>rooms().every(r=>!['combat','final'].includes(r.type)||r.state==='completada');
+  const finalUnlocked=()=>rooms().every(r=>r.type!=='combat'||r.state==='completada');
+  const chestDistance=()=>Math.hypot(player.x-W/2,player.y-H/2);
+  const exitDistance=()=>Math.hypot(player.x-W/2,player.y-H/2);
+  function openRewardChest(){const rr=curRoom();if(rr.type!=='treasure'||rr.rewarded||chestDistance()>=65)return false;if(bag.length>=BAG_MAX){note('Mochila llena · liberá una ranura');return false;}if(!rr.prize){const tier=Math.min(3,room);rr.prize=Math.random()<.5?genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],tier):scrollItem('fireball',Math.min(5,room));}rr.prize.run=true;bag.push(rr.prize);rr.rewarded=true;rr.state='completada';rr.cleared=true;sfx('pick');note('Cofre: '+rr.prize.name);return true;}
   const doors=()=>Object.fromEntries(Object.entries(DIRS).map(([k,[dx,dy]])=>[k,!!roomAt(cx+dx,cy+dy)]));
   function generateFloor(floor){
     const size=9,grid=Array.from({length:size},()=>Array(size).fill(null)),placed=[];
     const add=(x,y,type)=>{const r={x,y,type,state:type==='start'?'completada':'no_visitada',seen:false,cleared:type==='start',n:2+floor+(Math.random()*2|0),wave:0,waves:floor>=3?2:1,loot:[],rewarded:false};grid[y][x]=r;placed.push(r);return r;};
     add(4,4,'start');const target=6+Math.min(4,floor-1);
     while(placed.length<target){const candidates=[];for(const p of placed)for(const [dx,dy] of Object.values(DIRS)){const x=p.x+dx,y=p.y+dy;if(x<1||y<1||x>=size-1||y>=size-1||grid[y][x])continue;const degree=Object.values(DIRS).filter(([a,b])=>grid[y+b]?.[x+a]).length;if(degree===1)candidates.push([x,y]);}if(!candidates.length)break;const [x,y]=candidates[Math.random()*candidates.length|0];add(x,y,'combat');}
-    const leaves=placed.filter(p=>p.type==='combat'&&Object.values(DIRS).filter(([dx,dy])=>grid[p.y+dy]?.[p.x+dx]).length===1);const treasure=(leaves.length?leaves:placed.slice(1)).sort((a,b)=>Math.abs(b.x-4)+Math.abs(b.y-4)-Math.abs(a.x-4)-Math.abs(a.y-4))[0];treasure.type='treasure';treasure.waves=0;
+    const degree=p=>Object.values(DIRS).filter(([dx,dy])=>grid[p.y+dy]?.[p.x+dx]).length;const dist=new Map([[placed[0],0]]),queue=[placed[0]];for(let i=0;i<queue.length;i++){const p=queue[i];for(const [dx,dy] of Object.values(DIRS)){const q=grid[p.y+dy]?.[p.x+dx];if(q&&!dist.has(q)){dist.set(q,dist.get(p)+1);queue.push(q);}}}const leaves=placed.filter(p=>p.type==='combat'&&degree(p)===1).sort((a,b)=>dist.get(b)-dist.get(a));const final=leaves[0];final.type='final';final.waves=2;final.n=Math.max(2,final.n-1);const treasure=leaves[1]||placed.find(p=>p.type==='combat');treasure.type='treasure';treasure.waves=0;
     return grid;
   }
   function newFloor(){map=generateFloor(room);cx=4;cy=4;player.x=W/2;player.y=H/2+80;enterRoom();}
   function enterRoom(){
     const rr=curRoom();rr.seen=true;if(rr.state==='no_visitada')rr.state='visitada';sfx('door');projectiles=[];fx=[];particles=[];enemies=[];loot=rr.loot;player.roll=null;holdAtk=false;attackTimer=0;atkFx=null;
-    if(rr.type==='treasure'&&!rr.rewarded){rr.rewarded=true;rr.state='completada';rr.cleared=true;loot.push({x:W/2,y:H/2,item:genItem('arma',Math.min(3,room))},{x:W/2+36,y:H/2,item:scrollItem('fireball',Math.min(5,room))});gold+=15;note('Sala del tesoro');checkFlow();}
-    if(rr.type==='combat'&&rr.state!=='completada'){rr.state='activa';rr.wave=1;spawnRoom(rr.n);}
+    if(rr.type==='treasure'&&!rr.rewarded)note('Sala del cofre · acercate o pulsá F');
+    if(['combat','final'].includes(rr.type)&&rr.state!=='completada'){rr.state='activa';rr.wave=1;spawnRoom(rr.n,rr.type==='final');}
   }
   function tryDoors(mx,my){
-    if(fade.dir||enemies.length||curRoom().state==='activa')return;
+    if(fade.dir||enemies.length||curRoom().state==='activa'||curRoom().type==='final')return;
     const d=doors();let k=null;if(d.n&&my<0&&player.y<=87&&Math.abs(player.x-W/2)<28)k='n';else if(d.s&&my>0&&player.y>=H-67&&Math.abs(player.x-W/2)<28)k='s';else if(d.w&&mx<0&&player.x<=72&&Math.abs(player.y-H/2)<28)k='w';else if(d.e&&mx>0&&player.x>=W-72&&Math.abs(player.y-H/2)<28)k='e';
-    if(!k)return;const [dx,dy]=DIRS[k];transition(()=>{cx+=dx;cy+=dy;if(k==='n'){player.x=W/2;player.y=H-105;}if(k==='s'){player.x=W/2;player.y=105;}if(k==='w'){player.x=W-105;player.y=H/2;}if(k==='e'){player.x=105;player.y=H/2;}enterRoom();});
+    if(!k)return;const [dx,dy]=DIRS[k];const next=roomAt(cx+dx,cy+dy);if(next.type==='final'&&!finalUnlocked()){if(!toast||performance.now()>=toast.until)note('Derrotá a los enemigos de las demás salas primero');return;}transition(()=>{cx+=dx;cy+=dy;if(k==='n'){player.x=W/2;player.y=H-105;}if(k==='s'){player.x=W/2;player.y=105;}if(k==='w'){player.x=W-105;player.y=H/2;}if(k==='e'){player.x=105;player.y=H/2;}enterRoom();},7.5);
   }
   function drawMinimap(){
     const visible=rooms().filter(r=>r.seen||Object.values(DIRS).some(([dx,dy])=>roomAt(r.x+dx,r.y+dy)?.seen));if(!visible.length)return;
-    const xs=visible.map(r=>r.x),ys=visible.map(r=>r.y),minX=Math.min(...xs),minY=Math.min(...ys),maxX=Math.max(...xs),maxY=Math.max(...ys),step=15,bw=(maxX-minX+1)*step+12,bh=(maxY-minY+1)*step+12,ox=W-bw-12,oy=H-bh-12;rect(ox,oy,bw,bh,'#10151d');
+    const xs=visible.map(r=>r.x),ys=visible.map(r=>r.y),minX=Math.min(...xs),minY=Math.min(...ys),maxX=Math.max(...xs),maxY=Math.max(...ys),step=24,bw=(maxX-minX+1)*step+12,bh=(maxY-minY+1)*step+12,ox=W-bw-12,oy=H-bh-12;rect(ox,oy,bw,bh,'#10151d');
     const pos=r=>[ox+6+(r.x-minX)*step,oy+6+(r.y-minY)*step];
-    for(const r of visible){const [x,y]=pos(r);for(const [dx,dy] of [[1,0],[0,1]]){const q=roomAt(r.x+dx,r.y+dy);if(q&&visible.includes(q)){rect(x+5,y+5,dx?step+2:2,dy?step+2:2,'#647078');}}}
-    for(const r of visible){const [x,y]=pos(r);rect(x,y,11,11,r.seen?(r.state==='completada'?'#66896b':r.state==='activa'?'#b7634b':'#75848d'):'#313a44');if(r.type==='treasure'){rect(x+3,y+3,5,5,'#e7bd72');}if(r.type==='start')rect(x+4,y+4,3,3,'#c6d3e2');if(r.x===cx&&r.y===cy){ctx.strokeStyle='#fff0bb';ctx.lineWidth=2;ctx.strokeRect(x-1,y-1,13,13);}}
+    for(const r of visible){const [x,y]=pos(r);for(const [dx,dy] of [[1,0],[0,1]]){const q=roomAt(r.x+dx,r.y+dy);if(q&&visible.includes(q)){rect(x+9,y+8,dx?step+2:3,dy?step+2:3,'#647078');}}}
+    for(const r of visible){const [x,y]=pos(r);rect(x,y,19,19,r.seen?(r.state==='completada'?'#66896b':r.state==='activa'?'#b7634b':'#75848d'):'#313a44');if(r.type==='treasure'){rect(x+3,y+6,13,9,'#b78c44');rect(x+3,y+5,13,3,'#edc16e');rect(x+8,y+8,3,4,'#fff0bb');}if(r.type==='final')skullSprite(x+9,y+9,1);if(r.type==='start')rect(x+7,y+7,5,5,'#c6d3e2');if(r.x===cx&&r.y===cy){ctx.strokeStyle='#fff0bb';ctx.lineWidth=2;ctx.strokeRect(x-1,y-1,21,21);}}
   }
   function drawDoors(){
-    const locked=curRoom().state==='activa',d=doors();
+    const locked=curRoom().state==='activa'||curRoom().type==='final',d=doors();
     const Z={n:[W/2-40,0,80,47],s:[W/2-40,H-40,80,40],w:[0,H/2-40,47,80],e:[W-47,H/2-40,47,80]};
-    for(const k in Z){if(!d[k])continue;const z=Z[k];
-      rect(z[0],z[1],z[2],z[3],locked?'#7a3b32':'#0e1316');
-      if(locked)for(let i=0;i<5;i++)k==='n'||k==='s'?rect(z[0]+8+i*16,z[1],4,z[3],'#b98a4f'):rect(z[0],z[1]+8+i*16,z[2],4,'#b98a4f');}
+    for(const k in Z){if(!d[k])continue;const z=Z[k],v=DIRS[k],next=roomAt(cx+v[0],cy+v[1]),blocked=locked||(next.type==='final'&&!finalUnlocked());
+      rect(z[0],z[1],z[2],z[3],blocked?'#7a3b32':'#0e1316');
+      if(blocked)for(let i=0;i<5;i++)k==='n'||k==='s'?rect(z[0]+8+i*16,z[1],4,z[3],'#b98a4f'):rect(z[0],z[1]+8+i*16,z[2],4,'#b98a4f');}
   }
   // ---- Nivel máximo 40. XP para pasar de L a L+1: crece x1,7 por nivel hasta el 5 (100, 170, 289, 491, 835…) y luego más suave.
   const MAXFLOORS=5,MAXLVL=40;
@@ -609,7 +614,7 @@
   }
   function update(dt){
     // Transición en negro: fade-out → cambio de zona → fade-in. El juego queda congelado mientras dura.
-    if(fade.dir){fade.a=clamp(fade.a+fade.dir*dt*2.5,0,1);
+    if(fade.dir){fade.a=clamp(fade.a+fade.dir*dt*(fade.speed||2.5),0,1);
       if(fade.dir>0&&fade.a>=1){fade.cb();fade.dir=-1;}else if(fade.dir<0&&fade.a<=0)fade.dir=0;}
     if(!running||fade.dir)return;
     rollCd=Math.max(0,rollCd-dt);
@@ -627,6 +632,7 @@
     else moveP(mx*sp*dt,my*sp*dt);
     near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
     if(zone==='dungeon')tryDoors(player.roll?player.roll.x:mx,player.roll?player.roll.y:my);else tryHub();if(fade.dir)return;
+    if(zone==='dungeon'&&curRoom().type==='treasure'&&!curRoom().rewarded&&chestDistance()<24&&bag.length<BAG_MAX)openRewardChest();
     for(const e of enemies){
       e.phase+=dt*2;
       if(e.burn>0){e.burn-=dt;e.hp-=6*dt;}
@@ -634,7 +640,7 @@
       const dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1,sp2=e.speed*(e.slow>0?.5:1);
       if(d>player.r+e.r+3){e.x+=dx/d*sp2*dt;e.y+=dy/d*sp2*dt;}
       if(d<player.r+e.r+4&&player.invuln<=0&&!player.roll){   // invulnerable mientras salta y cae
-        let dmg=12;
+        let dmg=e.elite?16:12;
         if(player.shield>0){const ab=Math.min(player.shield,dmg);player.shield-=ab;dmg-=ab;}
         player.hp-=dmg;sfx('hurt');player.invuln=.75;shake=7;spawnBurst(player.x,player.y,'#d76d62',8);
         if(player.hp<=0){player.hp=0;die();return;}
@@ -657,13 +663,17 @@
     killCheck();
   }
   function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
+  function skullSprite(x,y,k=2){const a=['.wwwww.','wwwwwww','wwbwbww','wwbwbww','.wwwww.','..wbw..','..www..'];for(let j=0;j<a.length;j++)for(let i=0;i<a[j].length;i++)if(a[j][i]!=='.')rect(x+(i-3)*k,y+(j-3)*k,k,k,a[j][i]==='w'?'#f0e5cf':'#342b36');}
+  function chestSprite(x,y,open=false){rect(x-21,y+12,42,6,'#16201c');rect(x-19,y-9,38,25,'#4e3223');rect(x-16,y-7,32,20,'#9b6538');rect(x-16,y+2,32,3,'#503122');rect(x-13,y+6,26,2,'#bb8550');rect(x-17,y-5,4,19,'#ddb66d');rect(x+13,y-5,4,19,'#ddb66d');if(open){rect(x-15,y-20,30,12,'#8e5a36');rect(x-13,y-18,26,6,'#2a2119');rect(x-14,y-6,28,8,'#2a2119');}else{rect(x-17,y-13,34,11,'#bc8546');rect(x-13,y-15,26,4,'#e5b775');rect(x-3,y-3,6,9,'#f1cb73');rect(x-1,y,2,3,'#563c24');}}
+  function drawRoomFeature(){const rr=curRoom();if(rr.type==='treasure'){chestSprite(W/2,H/2,rr.rewarded);if(!rr.rewarded&&chestDistance()<85)label('F · Abrir cofre',W/2,H/2-29);if(rr.rewarded)label('Cofre abierto',W/2,H/2-29);}
+    if(rr.type==='final'){if(!floorDone()){skullSprite(W/2,68,2);return;}const x=W/2,y=H/2;rect(x-28,y-27,56,54,'#11161b');rect(x-24,y-23,48,46,'#403830');for(let i=0;i<6;i++)rect(x-20+i*2,y-19+i*7,40-i*4,5,['#81735a','#72634b','#61553e','#4e4535','#3a332a','#272525'][i]);rect(x-28,y-27,5,54,'#c3a36a');rect(x+23,y-27,5,54,'#c3a36a');label(room<MAXFLOORS?'F · Descender al piso '+(room+1):'F · Salir de la zona',x,y-38);}}
   function drawRoom(){
     rect(0,0,W,H,'#202b2a');
     for(let y=42;y<H-35;y+=tile)for(let x=42;x<W-35;x+=tile){
       rect(x,y,tile-2,tile-2,((x/tile+y/tile)%2<1)?'#293735':'#2b3936');rect(x+4,y+4,2,2,'#34443f');rect(x+8,y+tile-7,tile-16,2,'#202d2c');rect(x+tile-5,y+5,2,tile-10,'#354644');}
     rect(0,0,W,42,'#171c20');rect(0,H-35,W,35,'#171c20');rect(0,0,42,H,'#171c20');rect(W-42,0,42,H,'#171c20');
     rect(42,42,W-84,5,'#56605a');rect(42,H-40,W-84,5,'#56605a');rect(42,42,5,H-84,'#56605a');rect(W-47,42,5,H-84,'#56605a');
-    drawDoors();
+    drawDoors();drawRoomFeature();
     for(const x of [100,W-100]){
       rect(x-4,66,8,22,'#60462f');rect(x-5,57,10,12,'#e3a65c');
       ctx.globalAlpha=.12;ctx.fillStyle='#ffbb67';ctx.beginPath();ctx.arc(x,64,28,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
@@ -717,7 +727,7 @@
   function drawEnemy(e){
     const x=Math.round(e.x),y=Math.round(e.y);
     ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,e.r,6,0,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle=e.burn>0?'#c98a52':e.slow>0?'#6aa6c8':'#68a77b';
+    ctx.fillStyle=e.burn>0?'#c98a52':e.slow>0?'#6aa6c8':e.elite?'#a16b91':'#68a77b';
     ctx.beginPath();ctx.ellipse(x,y,e.r,e.r*.78,0,0,Math.PI*2);ctx.fill();
     rect(x-e.r*.55,y-3,4,4,'#183328');rect(x+e.r*.25,y-3,4,4,'#183328');
     rect(x-e.r,y-e.r-10,e.r*2,4,'#352d2d');rect(x-e.r,y-e.r-10,Math.max(0,e.hp/e.maxHp)*e.r*2,4,'#d46e62');
