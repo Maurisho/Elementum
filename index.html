@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elementum — Prototipo 0.12</title>
+<title>Elementum — Prototipo 0.13</title>
 <style>
   :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
   * { box-sizing:border-box }
@@ -153,11 +153,39 @@
   #drop-menu[hidden]{display:none}
   #drop-menu button{padding:7px 12px;color:#ffddad;background:#51362c}
   @media(max-width:700px){.inventory-panel .inventory-layout{grid-template-rows:minmax(65px,1fr) minmax(180px,1fr)}.inventory-panel .stats.compact div{font-size:9px}.inventory-panel .stats.compact .stat-pair,.inventory-panel .stats.compact .stat-general{gap:0 4px}}
+    /* v0.13: anular alturas heredadas y hacer coincidir celdas y pistas. */
+  .modal.wide.inventory-panel{width:min(97%,1240px);height:min(97%,780px);padding:10px 12px;overflow:auto}
+  #game-wrap:fullscreen .modal.wide.inventory-panel{width:min(96vw,1240px);height:min(94vh,780px)}
+  .modal.wide.inventory-panel .inventory-layout{grid-template-columns: minmax(0,2fr) minmax(0,3fr);grid-template-rows:minmax(150px,1fr) minmax(238px,1.35fr);gap:8px;min-height:396px}
+  .modal.wide.inventory-panel .inv-section{padding:7px;min-height:0}
+  .modal.wide.inventory-panel .inv-section h3{font-size:13px;margin:0 0 6px}
+  .modal.wide.inventory-panel .equip-grid{gap:0;max-width:none;align-items:stretch;justify-items:stretch;align-content:stretch;grid-template-rows:repeat(4,minmax(0,1fr))}
+  .modal.wide.inventory-panel .equip-grid .equip-slot{width:100%;height:100%;max-height:none;min-height:0;margin:0;border-radius:0}
+  .modal.wide.inventory-panel .equip-grid .equip-slot svg{width:min(84px,96%);height:auto;max-height:calc(100% - 16px)}
+  .modal.wide.inventory-panel .equip-grid .slot-label{font-size:12px}
+  .modal.wide.inventory-panel .bag.cleanbag{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:0;align-items:stretch;justify-items:stretch;align-content:stretch;flex:1 1 0;min-height:0;margin:0;padding:0}
+  .modal.wide.inventory-panel .bag.cleanbag .cell{height:100%;max-height:none;min-height:0;width:100%;min-width:0;max-width:none;aspect-ratio:auto;align-self:stretch;justify-self:stretch;margin:0;padding:2px;border-radius:0}
+  .modal.wide.inventory-panel .bag.cleanbag .cell svg{width:min(72px,94%);height:auto;max-height:94%;flex-shrink:1}
+  .modal.wide.inventory-panel .stats.compact{display:flex;flex-direction:column;justify-content:space-between;flex:1;gap:6px;overflow:visible}
+  .modal.wide.inventory-panel .stats.compact div{font-size:13px;line-height:1.28;min-height:0;padding:2px 0;gap:5px}
+  .modal.wide.inventory-panel .stats.compact div b{color:#f1f3f5}
+  .modal.wide.inventory-panel .stats.compact .stat-life{font-size:15px;line-height:1.3;border-bottom:1px solid #57616a}
+  .modal.wide.inventory-panel .stats.compact .stat-life b{color:#f08683}
+  .modal.wide.inventory-panel .stats.compact .stat-group h4{font-size:12px;line-height:1.2;font-weight:700;color:#d9e1eb;margin:0 0 3px}
+  .modal.wide.inventory-panel .stats.compact .statglyph{width:15px;height:15px;font-size:13px}
+  .modal.wide.inventory-panel .stats.compact .stat-pair,.modal.wide.inventory-panel .stats.compact .stat-general{padding:0;gap:0 14px}
+  .modal.wide.inventory-panel .stats.compact .stat-pair>section{min-width:0}
+  .modal.wide.inventory-panel .stats.compact .stat-pair>section>div{border-bottom-color:#34414b}
+  .modal.wide .npc-inv .bag.npc-grid{gap:0;align-items:stretch;justify-items:stretch;grid-auto-rows:auto;padding:0}
+  .modal.wide .npc-inv .bag.npc-grid .cell{width:100%;height:auto;max-height:none;min-height:0;aspect-ratio:1;margin:0;align-self:stretch;justify-self:stretch;border-radius:0;padding:3px}
+  .modal.wide .npc-inv .bag.npc-grid .cell svg{width:92%;height:92%;max-width:none;max-height:none}
+  @media(max-width:850px){.modal.wide.inventory-panel .inventory-layout{grid-template-rows:minmax(115px,1fr) minmax(218px,1.35fr);min-height:341px}.modal.wide.inventory-panel .stats.compact div{font-size:11px;padding:1px 0}.modal.wide.inventory-panel .stats.compact .stat-life{font-size:13px}.modal.wide.inventory-panel .stats.compact .stat-group h4{font-size:11px}.modal.wide.inventory-panel .equip-grid .slot-label{font-size:10px}}
+  @media(max-width:600px){.modal.wide.inventory-panel .inventory-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;min-height:0}.modal.wide.inventory-panel .equip-section{grid-row:auto}.modal.wide.inventory-panel .equip-grid{grid-template-rows:repeat(4,58px)}.modal.wide.inventory-panel .bag.cleanbag{grid-template-rows:repeat(3,40px);flex:none}.modal.wide.inventory-panel .stats.compact div{font-size:12px}.modal.wide.inventory-panel .stats.compact .stat-pair,.modal.wide.inventory-panel .stats.compact .stat-general{gap:0 6px}}
   </style>
 </head>
 <body>
 <header>
-  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.12</div></div>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.13</div></div>
   <button id="fs">⛶ Pantalla completa</button></header>
 <div id="game-wrap">
 <canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
@@ -246,15 +274,17 @@
   };
   function cancelAttack(){attackAnim=null;attackTimer=0;atkFx=null;bowHold=0;holdAtk=false;}
   const bowChargeTime=()=>1/Math.max(.1,stats().as);
-  const bowFactors=q=>({damage:.30+.70*q,speed:.55+.45*q,range:.40+.60*q});
+  const bowFactors=q=>{q=clamp(q,0,1);const perfect=q>=1-1e-8;return{damage:(.20+.80*q)*(perfect?1.25:1),speed:.45+.55*q,range:.35+.65*q,perfect};};
+  // El rearme es más largo con carga baja. La recuperación mínima limita clics ultrarrápidos.
+  const bowRecovery=(q,as)=>Math.max(.14,(.24+.46*(1-q)**2+.20*Math.max(0,1-q/.20))/Math.max(.1,as));
   function attack(charge=0){
     if(!running||fade.dir||player.roll||attackCooldown>0||attackAnim||zone!=='dungeon')return false;
     const w=WEAPONS[wpn],S=stats(),ang=Math.atan2(player.faceY,player.faceX),style=ATTACK_STYLE[wpn];
     const duration=Math.min(style.duration,.94/S.as),strike=duration*style.hit;
     if(wpn==='arco'){
-      const q=clamp(charge/bowChargeTime(),0,1),b=bowFactors(q),recovery=.24/S.as;
+      const q=clamp(charge/bowChargeTime(),0,1),b=bowFactors(q),recovery=bowRecovery(q,S.as);
       attackCooldown=recovery;
-      attackAnim={weapon:wpn,ang,t:0,duration:recovery,strike:0,hit:false,reach:S.reach*b.range,arc:w.arc,dmg:basicDamage()*b.damage,crit:S.crit,pspd:S.pspd*b.speed,element:primary(),swing:0,charge:q};
+      attackAnim={weapon:wpn,ang,t:0,duration:recovery,strike:0,hit:false,reach:S.reach*b.range,arc:w.arc,dmg:basicDamage()*b.damage,crit:S.crit,pspd:S.pspd*b.speed,element:primary(),swing:0,charge:q,perfect:b.perfect};
       resolveAttack(attackAnim);return true;
     }
     attackCooldown=1/S.as;
@@ -266,7 +296,7 @@
     const w=WEAPONS[a.weapon],crit=()=>Math.random()<a.crit,col=a.element?ELEMS[a.element].c:'#e4e6ed';
     if(w.proj){
       const c=crit(),dx=Math.cos(a.ang),dy=Math.sin(a.ang),offset=19;
-      projectiles.push({x:player.x+dx*offset,y:player.y+dy*offset,vx:dx*a.pspd,vy:dy*a.pspd,life:Math.max(1,a.reach-offset)/a.pspd,dmg:a.dmg*(c?1.5:1),c,element:a.element,magic:a.weapon!=='arco',arrow:a.weapon==='arco'});
+      projectiles.push({x:player.x+dx*offset,y:player.y+dy*offset,vx:dx*a.pspd,vy:dy*a.pspd,life:Math.max(1,a.reach-offset)/a.pspd,dmg:a.dmg*(c?1.5:1),c,element:a.element,magic:a.weapon!=='arco',arrow:a.weapon==='arco',perfect:!!a.perfect});
       spawnBurst(player.x+dx*offset,player.y+dy*offset,col,4);return;
     }
     for(const e of enemies){
@@ -906,7 +936,7 @@
     if(wpn==='arco'){ // previsualización del arco: línea hasta el alcance total de la flecha
       const q=holdAtk?clamp(bowHold/bowChargeTime(),0,1):attackAnim?.weapon==='arco'?attackAnim.charge:1,R=stats().reach*bowFactors(q).range,a=Math.atan2(player.faceY,player.faceX);
       ctx.save();ctx.strokeStyle=col;ctx.globalAlpha=attackTimer>0?.8:.3;ctx.lineWidth=2;ctx.setLineDash([8,8]);
-      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*R,y+Math.sin(a)*R);ctx.stroke();ctx.restore();if(holdAtk){rect(x-18,y+28,36,5,'#11161b');rect(x-17,y+29,34*q,3,q>=.999?'#e7bd72':'#a3c4d2');}}
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*R,y+Math.sin(a)*R);ctx.stroke();ctx.restore();if(holdAtk){const full=bowFactors(q).perfect,bx=x-23,by=y+28;rect(bx-1,by-1,48,9,'#171b23');rect(bx,by,46,7,full?'#99713c':'#40505d');rect(bx+1,by+1,44,5,'#26303a');rect(bx+1,by+1,Math.floor(44*q),5,full?'#f4cb70':'#a3c4d2');if(full){rect(bx+2,by+1,42,1,'#fff0b0');rect(bx-4,by+2,2,2,'#f4cb70');rect(bx+48,by+2,2,2,'#f4cb70');}}}
     if(player.shield>0){ctx.strokeStyle=ELEMS.tierra.c;ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,24,0,Math.PI*2);ctx.stroke();}
     if(false&&attackTimer>0&&atkFx&&atkFx.reach){
       const a=atkFx.arc>=6?0:atkFx.ang-atkFx.arc/2,b=a+Math.min(atkFx.arc,Math.PI*2);
@@ -982,9 +1012,9 @@
     ctx.globalAlpha=.18;ctx.strokeStyle='#b88a4d';ctx.lineWidth=2;ctx.beginPath();ctx.arc(W/2,H/2,zone==='dungeon'?36:0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
     for(const f of fx){const t=1-f.life/f.max,rad=f.rmax*t;ctx.globalAlpha=f.life/f.max;for(let i=0;i<32;i++){const a=i*Math.PI/16;const x=f.x+Math.cos(a)*rad,y=f.y+Math.sin(a)*rad;rect(x,y,4,4,['#a53222','#e66424','#ffb346','#fff0af'][i%4]);if(i%3===0)rect(x-3,y-3,3,3,'#ffb346');}}
     ctx.globalAlpha=1;
-    for(const l of loot){const yy=l.y+Math.sin(elapsed*4)*2;rect(l.x-11,yy-11,22,22,'#171c22');rect(l.x-11,yy+9,22,2,RARITY[l.item.rarity].c);worldSprite(l.item.slot==='scroll'?'scroll_'+SPELLS[l.item.spell].element:l.item.slot==='arma'?l.item.type:l.item.slot==='anillo2'?'anillo1':l.item.slot,l.x,yy,0,.8);}
+    for(const l of loot){const yy=l.y+Math.sin(elapsed*4)*2;worldSprite(l.item.slot==='scroll'?'scroll_'+SPELLS[l.item.spell].element:l.item.slot==='arma'?l.item.type:l.item.slot==='anillo2'?'anillo1':l.item.slot,l.x,yy,0,.8);}
     enemies.forEach(drawEnemy);drawPlayer();
-    for(const p of projectiles){if(p.spell){fireSprite(p.x,p.y,2);for(let i=1;i<=4;i++)rect(p.x-p.vx*.008*i,p.y-p.vy*.008*i+(i%2?3:-3),Math.max(2,5-i),Math.max(2,5-i),['#ffb346','#e66424','#a53222','#783022'][i-1]);}else if(p.magic){for(let i=0;i<5;i++)rect(p.x-p.vx*.006*i,p.y-p.vy*.006*i,4,4,p.element?ELEMS[p.element].c:i<2?'#ffffff':'#c3d4eb');}else if(p.arrow)drawArrow(p.x,p.y,Math.atan2(p.vy,p.vx),p.element?ELEMS[p.element].c:'#c1d5df');else rect(p.x-3,p.y-3,6,6,p.element?ELEMS[p.element].c:'#f2dca0');}
+    for(const p of projectiles){if(p.spell){fireSprite(p.x,p.y,2);for(let i=1;i<=4;i++)rect(p.x-p.vx*.008*i,p.y-p.vy*.008*i+(i%2?3:-3),Math.max(2,5-i),Math.max(2,5-i),['#ffb346','#e66424','#a53222','#783022'][i-1]);}else if(p.magic){for(let i=0;i<5;i++)rect(p.x-p.vx*.006*i,p.y-p.vy*.006*i,4,4,p.element?ELEMS[p.element].c:i<2?'#ffffff':'#c3d4eb');}else if(p.arrow){drawArrow(p.x,p.y,Math.atan2(p.vy,p.vx),p.element?ELEMS[p.element].c:'#c1d5df');if(p.perfect){const a=Math.atan2(p.vy,p.vx);rect(p.x-Math.cos(a)*7,p.y-Math.sin(a)*7,2,2,'#f4cb70');}}else rect(p.x-3,p.y-3,6,6,p.element?ELEMS[p.element].c:'#f2dca0');}
     for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);rect(p.x,p.y,p.size,p.size,p.color);}
     ctx.globalAlpha=1;ctx.restore();
     drawHud();
