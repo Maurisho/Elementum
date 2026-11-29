@@ -8,5 +8,12 @@
   "pvp": false,
   "playerTrading": false,
   "authoritativeCombat": "planned",
-  "soloSaveImport": false
+  "soloSaveImport": false,
+  "join": "single-use-expiring-invite",
+  "matchmaking": false,
+  "publicPresence": false,
+  "defaultMode": "solo",
+  "inviteExpiryMinutes": 15,
+  "hostLeaving": "disband",
+  "chat": false
 }
