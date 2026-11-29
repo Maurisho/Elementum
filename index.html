@@ -376,7 +376,7 @@
     if(up){recalc();heal(25);sfx('lvl');note(`¡Nivel ${level}! Tenés ${pts()} punto(s) de elemento disponible(s) · Pasivas (U)`);}
   }
   function endRun(dead){
-    const g=dead?Math.floor(runXp/2):runXp;runXp=0;
+    const g=dead?Math.floor(runXp/2):runXp;runXp=0;if(coopMode&&coopHost)coopXpTotal+=g;
     if(dead){bag=bag.filter(i=>!i.run);for(const k in equip)if(equip[k]&&equip[k].run)equip[k]=k==='arma'?startWeapon():null;wpn=equip.arma.type;}
     else{bag.forEach(i=>delete i.run);for(const k in equip)if(equip[k])delete equip[k].run;}
     recalc();applyXp(g);
@@ -641,7 +641,7 @@
   const finalUnlocked=()=>rooms().every(r=>r.type!=='combat'||r.state==='completada');
   const chestDistance=()=>Math.hypot(player.x-W/2,player.y-H/2);
   const exitDistance=()=>Math.hypot(player.x-W/2,player.y-H/2);
-  function openRewardChest(){if(coopMode&&!coopHost)return false;const rr=curRoom();if(rr.type!=='treasure'||rr.rewarded||chestDistance()>=65)return false;if(bag.length>=BAG_MAX){note('Mochila llena · liberá una ranura');return false;}if(!rr.prize){const tier=Math.min(3,room);rr.prize=Math.random()<.5?genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],tier):scrollItem('fireball',Math.min(5,room));}rr.prize.run=true;bag.push(rr.prize);rr.rewarded=true;rr.state='completada';rr.cleared=true;sfx('pick');note('Cofre: '+rr.prize.name);return true;}
+  function openRewardChest(){if(coopMode&&!coopHost)return false;const rr=curRoom();if(rr.type!=='treasure'||rr.rewarded||chestDistance()>=65)return false;if(bag.length>=BAG_MAX){note('Mochila llena · liberá una ranura');return false;}if(!rr.prize){const tier=Math.min(3,room);rr.prize=Math.random()<.5?genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],tier):scrollItem('fireball',Math.min(5,room));}rr.prize.run=true;if(coopMode)loot.push({x:W/2,y:H/2,item:rr.prize});else bag.push(rr.prize);rr.rewarded=true;rr.state='completada';rr.cleared=true;sfx('pick');note('Cofre: '+rr.prize.name);return true;}
   const doors=()=>Object.fromEntries(Object.entries(DIRS).map(([k,[dx,dy]])=>[k,!!roomAt(cx+dx,cy+dy)]));
   function generateFloor(floor){
     const size=9,grid=Array.from({length:size},()=>Array(size).fill(null)),placed=[];
@@ -1200,15 +1200,15 @@
   }
   function openParty(){if(!cloudReady||zone==='dungeon')return;menu='party';partyMessage='';renderParty();partyAction('status');}
   // --- Mundo cooperativo temporal, autoridad del anfitrión (no modifica guardados).
-  let coopMode=false,coopHost=false,coopBackup=null,coopBusy=false,coopSession='',coopParty='',coopWorldKey='',coopRoomSerial=0,coopEnemySerial=0,coopSeq=0,coopEvents=[],coopAcks={},coopAwards=[],coopReceived=new Set(),coopPeers=[],coopLastOk=0,coopLastHost=0;
+  let coopMode=false,coopHost=false,coopBackup=null,coopBusy=false,coopSession='',coopParty='',coopWorldKey='',coopRoomSerial=0,coopEnemySerial=0,coopSeq=0,coopEvents=[],coopAcks={},coopAwards=[],coopReceived=new Set(),coopPeers=[],coopLastOk=0,coopLastHost=0,coopXpTotal=0,coopXpApplied=0;
   const coopKey=()=>coopSession+':'+coopRoomSerial;
   const coopPose=()=>({session:coopSession,zone,key:coopHost?coopKey():coopWorldKey,x:Math.round(player.x),y:Math.round(player.y),faceX:player.faceX,faceY:player.faceY,weapon:wpn,shield:!!equip.mano2,moving:!!(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),attack:!!attackAnim,free:BAG_MAX-bag.length,events:coopHost?[]:coopEvents});
-  function coopSnapshot(){return {session:coopSession,key:coopKey(),zone,room,cx,cy,map:zone==='dungeon'?map:null,enemies:zone==='dungeon'?enemies:[],xp:runXp,acks:coopAcks,awards:coopAwards};}
+  function coopSnapshot(){return {session:coopSession,key:coopKey(),zone,room,cx,cy,map:zone==='dungeon'?map:null,enemies:zone==='dungeon'?enemies:[],xp:runXp,completedXp:coopXpTotal,acks:coopAcks,awards:coopAwards};}
   function validPeer(p){return p&&['aldea','pre','dungeon'].includes(p.zone)&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1500&&p.y>=0&&p.y<=900&&Number.isFinite(p.faceX)&&Number.isFinite(p.faceY)&&typeof p.session==='string'&&p.session.length<100;}
   async function startCoop(host){
     if(coopMode||partyBusy||!cloudReady||zone==='dungeon')return;partyBusy=true;
     try{if(!await saveSafe()){partyMessage='No se pudo guardar antes de entrar.';return;}
-      coopBackup=checkpoint();coopMode=true;coopHost=host;coopSession=crypto.randomUUID();coopParty='';coopRoomSerial=0;coopEnemySerial=0;coopSeq=0;coopEvents=[];coopAcks={};coopAwards=[];coopReceived=new Set();coopPeers=[];coopWorldKey='';coopLastOk=Date.now();coopLastHost=Date.now();goZone('aldea');resume();status('Cooperativo de prueba · sin guardado');syncCoop();
+      coopBackup=checkpoint();coopMode=true;coopHost=host;coopSession=crypto.randomUUID();coopParty='';coopRoomSerial=0;coopEnemySerial=0;coopSeq=0;coopEvents=[];coopAcks={};coopAwards=[];coopReceived=new Set();coopPeers=[];coopWorldKey='';coopXpTotal=0;coopXpApplied=0;coopLastOk=Date.now();coopLastHost=Date.now();goZone('aldea');resume();status('Cooperativo de prueba · sin guardado');syncCoop();
     }finally{partyBusy=false;if(!coopMode&&menu==='party')renderParty();}
   }
   function stopCoop(){
@@ -1217,6 +1217,7 @@
   function processCoopPeers(){
     if(zone!=='dungeon'||!coopHost)return;const key=coopKey();
     for(const peer of coopPeers){const p=peer.pose;if(p.zone!=='dungeon'||p.key!==key)continue;
+      if(curRoom().type==='treasure'&&!curRoom().rewarded&&Math.hypot(p.x-W/2,p.y-H/2)<65){const rr=curRoom();rr.prize=rr.prize|| (Math.random()<.5?genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],Math.min(3,room)):scrollItem('fireball',Math.min(5,room)));rr.prize.run=true;loot.push({x:W/2,y:H/2,item:rr.prize});rr.rewarded=true;rr.state='completada';rr.cleared=true;}
       let ack=coopAcks[peer.id];if(!ack||ack.session!==p.session)ack={session:p.session,seq:0};let applied=0;
       for(const ev of (Array.isArray(p.events)?p.events.slice(0,24):[])){if(!Number.isSafeInteger(ev.seq)||ev.seq<=ack.seq)continue;ack.seq=ev.seq;if(ev.key!==key||!Number.isFinite(ev.damage)||ev.damage<=0||applied>=5)continue;const e=enemies.find(e=>e.netId===ev.enemy&&e.hp>0);if(!e||Math.hypot(e.x-p.x,e.y-p.y)>700)continue;hit(e,Math.min(150,ev.damage),false,null);applied++;}
       coopAcks[peer.id]=ack;
@@ -1229,10 +1230,11 @@
     if(w.zone==='dungeon'&&(!Array.isArray(w.map)||!Array.isArray(w.enemies)||!Number.isInteger(w.cx)||!Number.isInteger(w.cy)||!w.map[w.cy]?.[w.cx]))return;
     const changing=w.zone==='dungeon'&&(zone!=='dungeon'||coopWorldKey!==w.key);
     if(w.zone==='dungeon'){
-      if(changing){zone='dungeon';WW=W;WH=H;player.x=W/2;player.y=H/2+80;player.roll=null;cancelAttack();projectiles=[];particles=[];fx=[];fade.dir=0;fade.a=0;near=null;}
+      if(changing){menu=null;close();zone='dungeon';WW=W;WH=H;player.x=W/2;player.y=H/2+80;player.roll=null;cancelAttack();projectiles=[];particles=[];fx=[];fade.dir=0;fade.a=0;near=null;}
       room=w.room;cx=w.cx;cy=w.cy;map=w.map;enemies=w.enemies;loot=curRoom().loot;runXp=Number(w.xp)||0;
-    }else if(zone==='dungeon'){goZone(w.zone,'dungeon');runXp=0;if(menu==='exit')resume();}
+    }else if(zone==='dungeon'){goZone(w.zone,'dungeon');runXp=0;resume();}
     coopWorldKey=w.key;
+    const total=Number(w.completedXp)||0;if(Number.isSafeInteger(total)&&total>=coopXpApplied&&total<=1000000){const delta=total-coopXpApplied;coopXpApplied=total;if(delta)applyXp(delta);}
     const ack=w.acks?.[cloudUser.id];if(ack?.session===coopSession)coopEvents=coopEvents.filter(e=>e.seq>ack.seq);
     for(const a of (Array.isArray(w.awards)?w.awards:[])){if(a.user!==cloudUser.id||a.session!==coopSession||coopReceived.has(a.id)||bag.length>=BAG_MAX||!a.item)continue;const it=clone(a.item);it.id=++itemId;it.run=true;bag.push(it);coopReceived.add(a.id);sfx('pick');}
   }
