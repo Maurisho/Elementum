@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elementum — Prototipo 0.6</title>
+<style>
+  :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
+  * { box-sizing:border-box }
+  body { margin:0; min-height:100vh; background:#0b0e12; color:#eee8dc;
+    font-family:system-ui,Segoe UI,sans-serif; display:flex; flex-direction:column; align-items:center; }
+  header { width:min(100%,1000px); padding:16px 18px 10px; display:flex; justify-content:space-between; gap:12px; align-items:center; }
+  h1 { font-size:clamp(18px,3vw,25px); margin:0; letter-spacing:.08em; color:var(--gold); }
+  .sub { color:#9ca4aa; font-size:12px; margin-top:3px; }
+  #hud { display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end; font-size:13px; }
+  .pill { background:#171d23; border:1px solid #303a42; border-radius:8px; padding:7px 10px; }
+  #game-wrap { width:min(96vw,960px); position:relative; border:2px solid #59616a; border-radius:8px; overflow:hidden; box-shadow:0 18px 70px #000b; background:#171d20; }
+  canvas { display:block; width:100%; height:auto; image-rendering:pixelated; image-rendering:crisp-edges; }
+  #overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#080b0dcc; padding:20px; }
+  #overlay.hidden { display:none }
+  .modal { max-width:520px; text-align:center; background:#171d23; border:1px solid #66717a; border-radius:12px; padding:24px; box-shadow:0 12px 40px #000a; }
+  .modal h2 { color:var(--gold); margin:0 0 10px; }
+  .modal p { color:#c0c6c8; line-height:1.5; }
+  button { border:0; border-radius:7px; padding:11px 18px; background:#b88a4d; color:#17120c; font-weight:800; cursor:pointer; }
+  .modal.wide { max-width:920px; width:94%; max-height:94vh; overflow:auto }
+  .inv { display:grid; grid-template-columns:270px 1fr; gap:14px; margin:8px 0; text-align:left }
+  .doll { display:grid; grid-template-columns:repeat(3,80px); grid-auto-rows:60px; gap:6px; justify-content:center }
+  .cell { background:#0f1418; border:1px solid #46515b; border-radius:6px; font-size:11px; padding:3px; overflow:hidden; cursor:pointer; display:flex; align-items:center; justify-content:center; text-align:center; line-height:1.2 }
+  .cell.empty { border-style:dashed; color:#5d666d; cursor:default }
+  .bag { display:grid; grid-template-columns:repeat(8,1fr); gap:5px; margin-bottom:10px }
+  .bag .cell { height:44px }
+  .inv .stats { max-height:290px; overflow:auto; padding-right:6px }
+  .slots { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:10px 0 }
+  .slot { background:#0f1418; border:1px dashed #46515b; border-radius:6px; padding:8px 4px; font-size:12px; color:#c0c6c8 }
+  .slot b { display:block; color:#9ca4aa; font-size:11px; font-weight:600 }
+  .slot.empty { color:#5d666d }
+  .stats { text-align:left; font-size:13px; margin-bottom:8px }
+  .stats div { display:flex; justify-content:space-between; border-bottom:1px solid #262e35; padding:3px 0 }
+  #choices { display:grid; gap:8px; margin-top:6px }
+  #choices button { font-size:13px; text-align:left; line-height:1.35 }
+  button:disabled { opacity:.4; cursor:not-allowed }
+  button:hover:enabled { background:#e2b66f }
+  #bottom { width:min(100%,960px); display:flex; justify-content:space-between; gap:12px; padding:12px 8px 20px; color:#9ca4aa; font-size:12px; flex-wrap:wrap; }
+  kbd { background:#20272e; border:1px solid #46515b; border-radius:4px; padding:2px 5px; color:#eee; }
+  @media(max-width:600px){ header{align-items:flex-start; flex-direction:column} #hud{justify-content:flex-start} }
+  #overlay { backdrop-filter:blur(7px); background:#080b0d88 }
+  .modal.wide { width:min(92%,900px); height:88%; max-width:none; max-height:none; display:flex; flex-direction:column; padding:12px 16px; overflow:hidden }
+  .modal.wide h2 { margin:0 0 6px; font-size:18px }
+  .modal.wide #modal-text:empty { display:none }
+  .modal.wide #info { flex:1; min-height:0; display:flex; flex-direction:column }
+  .modal.wide .inv { flex:1; min-height:0; margin:0 0 6px; grid-template-columns:minmax(190px,300px) 1fr }
+  .modal.wide .doll { grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(4,minmax(0,1fr)); gap:5px; height:100% }
+  .modal.wide .stats { columns:2; column-gap:16px; font-size:12px; min-height:0; max-height:none; overflow:auto }
+  .stats div { break-inside:avoid; align-items:center }
+  .modal.wide .bag .cell { height:clamp(28px,6.5vh,42px) }
+  .modal.wide #choices { grid-auto-flow:column; margin-top:4px }
+  .cell { position:relative }
+  .cell.run::after { content:'⚑'; position:absolute; top:0; right:3px; font-size:10px; color:#e7bd72 }
+  .plus { padding:0 9px; font-size:12px; line-height:18px; border-radius:4px }
+  #fs { padding:6px 10px; font-size:12px }
+  #game-wrap:fullscreen { width:100vw; height:100vh; border:0; border-radius:0; display:flex; align-items:center; justify-content:center; background:#000 }
+  #game-wrap:fullscreen canvas { width:min(100vw,160vh); height:auto }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.6</div></div>
+  <button id="fs">⛶ Pantalla completa</button></header>
+<div id="game-wrap">
+<canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
+<div id="overlay">
+  <div class="modal" id="mdl">
+    <h2 id="modal-title">La primera expedición</h2>
+    <p id="modal-text">Explorá la sala, purificá a los limos y explorá la sala. Esta es la primera base jugable del dungeon crawler.</p>
+    <p><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> mover · <kbd>CLIC</kbd> atacar · <kbd>SHIFT</kbd> voltereta · <kbd>Q</kbd> <kbd>E</kbd> habilidades elementales</p>
+    <div id="info"></div><div id="choices"></div>
+  </div>
+</div>
+</div>
+<div id="bottom">
+  <span>Movimiento: WASD o flechas · Atacar: clic · Voltereta: Shift · F: interactuar · R: poción · Habilidades: Q / E · Esc: pausa · Tab / I: inventario</span>
+  <span>Por ahora solo la Zona 1 está abierta</span>
+</div>
+<script>
+(() => {
+  const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+  ctx.imageSmoothingEnabled=false;
+  const W=canvas.width,H=canvas.height,tile=48,keys={};
+  // hands: 1 = una mano (permite escudo en la mano izquierda), 2 = dos manos (ocupa ambas).
+  const WEAPONS={
+    espada_corta:{n:'Espada corta',hands:1,reach:62,arc:1.7,as:2.4,dmg:12,crit:.08},
+    daga:{n:'Daga',hands:1,reach:46,arc:1.3,as:3.4,dmg:8,crit:.15},
+    espada:{n:'Espada',hands:2,reach:74,arc:1.8,as:2.0,dmg:18,crit:.10},
+    lanza:{n:'Lanza',hands:2,reach:118,arc:.7,as:1.65,dmg:20,crit:.05},
+    martillo:{n:'Martillo',hands:2,reach:62,arc:6.3,as:1.05,dmg:32,crit:.05},
+    baston:{n:'Bastón',hands:2,reach:96,arc:1.0,as:1.5,dmg:11,crit:.06},
+    arco:{n:'Arco',hands:2,reach:420,arc:0,as:2,dmg:13,crit:.08,proj:1,pspd:560}
+  };
+  const ELEMS={
+    fuego:{n:'Fuego',c:'#e8743b',sk:'Nova ígnea',cd:6,pas:'tus ataques queman',d:'daño en área + quemadura'},
+    agua:{n:'Agua',c:'#5fb4e8',sk:'Marea',cd:5,pas:'curás 4 de vida al matar',d:'ola que ralentiza'},
+    tierra:{n:'Tierra',c:'#a58a5a',sk:'Escudo de roca',cd:8,pas:'-20% de daño recibido',d:'escudo que absorbe daño'},
+    aire:{n:'Aire',c:'#cfe9ee',sk:'Ráfaga',cd:4,pas:'+15% de velocidad',d:'dash invulnerable que empuja'}
+  };
+  let running=false,last=0,elapsed=0,attackTimer=0,attackCooldown=0,shake=0;
+  let GT,el={},runXp=0,toast=null,smithStock=null,chest=[],loot=[],bag=[],zone='aldea',WW=W,WH=H,cam={x:0,y:0},fade={a:0,dir:0,cb:null},holdAtk=false,rollCd=0,near=null,potions=0,stash=0,mouse={x:0,y:0,on:false},map,cx=0,cy=0,equip,menu=null,player,enemies,particles,projectiles,fx,xp,level,room,gold,wpn='espada',wLv,elems,cd,atkFx=null;
+  const $=id=>document.getElementById(id);
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const heal=n=>{player.hp=clamp(player.hp+n,0,player.maxHp);}; // nunca supera maxHp
+  const hasPas=k=>el[k]>=1; // pasiva de la franja nivel 1 (las de nivel 5 y 10 vienen después)
+  function reset(w){
+    wpn='espada_corta';   // siempre se empieza con espada corta
+    player={x:W/2,y:H/2+80,r:13,hp:100,maxHp:100,speed:210,faceX:0,faceY:-1,invuln:0,shield:0};
+    equip={casco:null,amuleto:null,torso:null,guantes:null,anillo1:null,anillo2:null,pantalones:null,botas:null,
+      arma:startWeapon(),mano2:null};bag=[];loot=[];el={fuego:0,agua:0,tierra:0,aire:0};runXp=0;toast=null;smithStock=null;chest=[];particles=[];projectiles=[];fx=[];xp=0;level=1;room=1;gold=0;potions=0;stash=0;wLv=0;elems=[null,null];cd=[0,0];
+    attackTimer=0;attackCooldown=0;shake=0;atkFx=null;fade.a=0;fade.dir=0;if(TESTER){level=5;player.speed=230;for(const t of Object.keys(WEAPONS))bag.push(genItem('arma',1,'comun',t));}   // modo tester
+    rollCd=0;recalc();player.hp=player.maxHp;goZone('aldea');updateHud();
+  }
+  function spawnRoom(n){
+    enemies=[];
+    for(let i=0;i<n;i++){
+      let x,y;do{x=80+Math.random()*(W-160);y=100+Math.random()*(H-200);}while(Math.hypot(x-player.x,y-player.y)<200);
+      const hp=30+room*6;
+      enemies.push({x,y,r:16+Math.random()*3,hp,maxHp:hp,speed:55+Math.random()*20+room*2,phase:Math.random()*6,burn:0,slow:0});
+    }
+    updateHud();
+  }
+  function updateHud(){} // el HUD se dibuja cada frame en drawHud()
+  function spawnBurst(x,y,color,n=8){
+    for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=35+Math.random()*110;
+      particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.35+Math.random()*.35,max:.7,color,size:3+Math.random()*3});}
+  }
+  function hit(e,d,c){sfx(c?'crit':'hit');e.hp-=d;spawnBurst(e.x,e.y,c?'#f2dca0':'#a8e8d0',c?12:6);if(hasPas('fuego'))e.burn=3;}
+  function killCheck(){
+    const dead=enemies.filter(e=>e.hp<=0);if(!dead.length)return;
+    enemies=enemies.filter(e=>e.hp>0);
+    for(const e of dead){
+      spawnBurst(e.x,e.y,'#80c58c',14);runXp+=8;if(Math.random()<.35)dropLoot(e.x,e.y); // drop SOLO de prueba
+      gold+=3+(Math.random()*4|0)+room;
+      if(hasPas('agua'))heal(4);
+    }
+    
+    if(!enemies.length)curRoom().cleared=true; // sala despejada
+    updateHud();checkFlow();
+  }
+  function attack(){
+    if(!running||player.roll||attackCooldown>0)return;
+    const w=WEAPONS[wpn],S=stats(),ang=Math.atan2(player.faceY,player.faceX);
+    attackCooldown=1/S.as;attackTimer=.18;sfx('atk');            // velocidad de ataque
+    const crit=()=>Math.random()<S.crit;               // probabilidad de crítico (x1.5)
+    if(w.proj){const c=crit();atkFx=null;                         // velocidad de proyectil y alcance
+      projectiles.push({x:player.x,y:player.y,vx:Math.cos(ang)*S.pspd,vy:Math.sin(ang)*S.pspd,life:S.reach/S.pspd,dmg:c?S.dmg*1.5:S.dmg,c});return;}
+    atkFx={ang,reach:S.reach,arc:w.arc};
+    for(const e of enemies){
+      const dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy);
+      let da=Math.abs(Math.atan2(dy,dx)-ang);if(da>Math.PI)da=2*Math.PI-da;
+      if(d<S.reach+e.r&&(w.arc>=6||da<=w.arc/2)){const c=crit();hit(e,c?S.dmg*1.5:S.dmg,c);}
+    }
+    shake=2;killCheck();
+  }
+  function useSkill(s){
+    const k=elems[s];if(!running||player.roll||!k||cd[s]>0)return;
+    cd[s]=ELEMS[k].cd;sfx('skill');const E=ELEMS[k],px=player.x,py=player.y;
+    if(k==='fuego'){fx.push({x:px,y:py,rmax:100,life:.35,max:.35,color:E.c});
+      for(const e of enemies)if(Math.hypot(e.x-px,e.y-py)<100+e.r){hit(e,(24+level*2)*ed('fuego'));e.burn=3;}}
+    if(k==='agua'){fx.push({x:px,y:py,rmax:140,life:.4,max:.4,color:E.c});
+      for(const e of enemies)if(Math.hypot(e.x-px,e.y-py)<140+e.r){hit(e,12*ed('agua'));e.slow=3;}}
+    if(k==='tierra'){player.shield=40*ed('tierra');player.shieldT=5;fx.push({x:px,y:py,rmax:40,life:.3,max:.3,color:E.c});}
+    if(k==='aire'){
+      for(let i=0;i<8;i++)spawnBurst(player.x,player.y,E.c,2);
+      player.x=clamp(px+player.faceX*130,70,W-70);player.y=clamp(py+player.faceY*130,85,H-65);player.invuln=.4;
+      fx.push({x:player.x,y:player.y,rmax:70,life:.3,max:.3,color:E.c});
+      for(const e of enemies){const dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy)||1;
+        if(d<70+e.r){hit(e,10*ed('aire'));e.x+=dx/d*40;e.y+=dy/d*40;}}}
+    killCheck();
+  }
+  function modal(t,txt,opts,html){holdAtk=false;$('mdl').classList.toggle('wide',menu==='inv'||menu==='shop');
+    $('modal-title').textContent=t;$('modal-text').textContent=txt;$('info').innerHTML=html||'';const c=$('choices');c.innerHTML='';
+    for(const o of opts){const b=document.createElement('button');b.textContent=o.l;b.disabled=!!o.off;b.onclick=o.f;c.appendChild(b);}
+    $('overlay').classList.remove('hidden');running=false;
+  }
+  function close(){$('overlay').classList.add('hidden');running=true;updateHud();}
+  function showStart(){
+    menu=null;reset();
+    modal('Elementum','Explorá la Aldea, prepará tu equipo y entrá a la Pre-dungeon. Siempre empezás con una espada corta.',[{l:'Comenzar',f:close}]);
+  }
+  function checkFlow(){if(enemies.length)return;if(floorDone())shop();}   // la tienda aparece solo al despejar el piso
+  const note=t=>{toast={txt:t,until:performance.now()+3500};};
+  const pts=()=>level-1-Object.values(el).reduce((a,b)=>a+b,0);          // puntos de elemento sin gastar
+  const startWeapon=()=>({slot:'arma',type:'espada_corta',name:'Espada corta',rarity:'comun',tier:1,st:{}});
+  // La XP de la run se cobra al terminarla. Al morir: 50% de la XP de la run y se pierden los objetos obtenidos en ella.
+  function applyXp(n){
+    xp+=n;let up=0;
+    while(level<MAXLVL&&xp>=xpNeed(level)){xp-=xpNeed(level);level++;up++;player.speed+=5;}
+    if(level>=MAXLVL)xp=0;   // nivel máximo: las stats ya no suben
+    if(up){recalc();heal(25);sfx('lvl');note(`¡Nivel ${level}! Tenés ${pts()} punto(s) de elemento disponible(s) · Pasivas (U)`);}
+  }
+  function endRun(dead){
+    const g=dead?Math.floor(runXp/2):runXp;runXp=0;
+    if(dead){bag=bag.filter(i=>!i.run);for(const k in equip)if(equip[k]&&equip[k].run)equip[k]=k==='arma'?startWeapon():null;wpn=equip.arma.type;}
+    else{bag.forEach(i=>delete i.run);for(const k in equip)if(equip[k])delete equip[k].run;}
+    recalc();applyXp(g);
+  }
+  // Fin de piso: reasignar elementos, descender (máx. 5 pisos por zona) o volver cobrando la XP.
+  function shop(){
+    const rc=TESTER?0:20*level,last=room>=MAXFLOORS;
+    modal(last?'Zona 1 completada':`Piso ${room} completado`,`Oro: ${gold} · XP de la run: ${runXp} (se cobra al volver)`,[
+      {l:`Reasignar elementos (${rc} oro)`,off:!elems[0]||gold<rc,f:()=>{gold-=rc;el={fuego:0,agua:0,tierra:0,aire:0};elems=[null,null];cd=[0,0];shop();}},
+      ...(last?[]:[{l:'Descender al piso '+(room+1),f:()=>{close();transition(()=>{room++;heal(20);newFloor();});}}]),
+      {l:'Volver a la Pre-dungeon (cobrar XP)',f:()=>{close();transition(()=>{endRun(false);room=1;goZone('pre','dungeon');});}}]);
+  }
+  const CHEST_MAX=24,sellPrice=it=>15*it.tier+5;   // el precio de venta depende del tier
+  const grid=(arr,act,total,price)=>Array.from({length:total},(_,i)=>cellH(arr[i],act+':'+i,'',arr[i]&&price?price(arr[i]):null));
+  const twoGrids=(lt,lc,rt,rc)=>`<div class="inv" style="grid-template-columns:1fr 1fr;gap:10px">`+
+    [[lt,lc],[rt,rc]].map(([t,c])=>`<div style="overflow:auto"><div style="color:#9ca4aa;font-size:12px;text-align:left;margin-bottom:4px">${t}</div><div class="bag" style="grid-template-columns:repeat(4,1fr)">${c.join('')}</div></div>`).join('')+`</div>`;
+  const clickA=fn=>{$('info').onclick=e=>{const t=e.target.closest('[data-a]');if(t){const[k,i]=t.dataset.a.split(':');fn(k,+i);}};};
+  // Tienda: izquierda lo que vende el NPC (clic = comprar), derecha tu mochila (clic = vender).
+  function vendor(title,stock,total,buy,again,extra=[]){
+    menu='shop';
+    modal(title,`Oro: ${gold}`,[...extra,{l:'Cerrar',f:resume}],twoGrids('Comprar',grid(stock,'buy',total,x=>x.price),'Vender (según tier)',grid(bag,'sell',BAG_MAX,sellPrice)));
+    clickA((k,i)=>{if(k==='buy')buy(i);else if(k==='sell'&&bag[i]){gold+=sellPrice(bag[i]);bag.splice(i,1);sfx('pick');again();}});
+  }
+  function herrero(){   // vende armas de todos los tipos y escudo
+    if(!smithStock){smithStock=Object.keys(WEAPONS).map(t=>{const it=genItem('arma',1,'comun',t);it.price=Math.round(25+WEAPONS[t].dmg*3.5);return it;});
+      const sh=genItem('mano2',1);sh.price=45;smithStock.push(sh);}
+    const uc=30+25*wLv;
+    vendor('Herrero',smithStock,12,i=>{const x=smithStock[i];if(!x||gold<x.price||bag.length>=BAG_MAX)return;gold-=x.price;bag.push(x);smithStock[i]=null;herrero();},herrero,
+      [{l:`Mejorar arma +12% daño, +2% vel. de ataque (${uc} oro)`,off:gold<uc,f:()=>{gold-=uc;wLv++;herrero();}}]);
+  }
+  function tienda(){   // por ahora solo pociones; los demás slots quedan libres
+    vendor('Mercader',[{name:'Poción de vida',potion:1,price:15,rarity:'comun',tier:1,st:{}}],12,()=>{if(gold>=15){gold-=15;potions++;sfx('pick');tienda();}},tienda);
+  }
+  function cofre(){   // guarda oro y objetos (la mochila de la derecha: clic = guardar; el cofre: clic = sacar)
+    menu='shop';
+    modal('Cofre',`Oro en mano: ${gold} · Guardado: ${stash}`,[
+      {l:'Guardar todo el oro',off:!gold,f:()=>{stash+=gold;gold=0;cofre();}},
+      {l:'Retirar todo el oro',off:!stash,f:()=>{gold+=stash;stash=0;cofre();}},{l:'Cerrar',f:resume}],
+      twoGrids(`Cofre (${chest.length}/${CHEST_MAX})`,grid(chest,'out',CHEST_MAX),'Mochila',grid(bag,'in',BAG_MAX)));
+    clickA((k,i)=>{if(k==='out'&&chest[i]&&bag.length<BAG_MAX)bag.push(chest.splice(i,1)[0]);
+      else if(k==='in'&&bag[i]&&chest.length<CHEST_MAX)chest.push(bag.splice(i,1)[0]);cofre();});
+  }
+  function die(){sfx('die');modal('Has caído','Despertás en tu casa. Perdés los objetos de la run y la mitad de la XP ganada en ella.',[
+    {l:'Despertar',f:()=>{player.shield=0;player.roll=null;close();transition(()=>{endRun(true);room=1;goZone('aldea');player.hp=player.maxHp;});}}]);}
+  // ---- Zonas. Aldea y Pre-dungeon son mapas amplios y seguros (sin enemigos) con cámara; la dungeon es de una pantalla.
+  const HUBS={
+    aldea:{w:1500,h:900,
+      bld:[[100,90,220,160,'#6b4a3a','Tu casa (respawn)'],[560,90,240,160,'#4a4f66','Herrero'],[1000,90,240,160,'#5a4a6b','Mercader']],
+      npcs:[{id:'herrero',x:680,y:300,c:'#b98a4f',n:'Herrero'},{id:'tienda',x:1120,y:300,c:'#8a6fb0',n:'Mercader'},{id:'cofre',x:400,y:330,c:'#a87945',n:'Cofre'}]},
+    pre:{w:1400,h:700,bld:[],npcs:[]}};
+  const PRE_DOORS=[200,450,700,950,1200];   // 5 puertas; solo la 0 (izquierda) está abierta = Zona 1
+  function goZone(z,from){
+    zone=z;const h=HUBS[z];WW=h?h.w:W;WH=h?h.h:H;
+    enemies=[];projectiles=[];fx=[];particles=[];loot=[];player.roll=null;
+    if(z==='dungeon')newFloor();
+    else if(z==='aldea'){player.x=from==='pre'?WW-90:210;player.y=from==='pre'?450:300;}
+    else{player.x=from==='dungeon'?200:WW/2;player.y=from==='dungeon'?120:WH-80;}
+  }
+  // Salidas de los mapas seguros. Cada cruce usa transición en negro.
+  function tryHub(){
+    if(fade.dir)return;
+    if(zone==='aldea'&&player.x>=WW-34&&player.y>400&&player.y<500)transition(()=>goZone('pre','aldea'));
+    else if(zone==='pre'){
+      if(player.y>=WH-34&&Math.abs(player.x-WW/2)<60)transition(()=>goZone('aldea','pre'));
+      else if(player.y<=75&&Math.abs(player.x-PRE_DOORS[0])<45)transition(()=>{room=1;runXp=0;goZone('dungeon');});
+    }
+  }
+  // Transición: fundido a negro → ejecuta cb (cambio de zona) → fundido de vuelta.
+  function transition(cb){if(fade.dir)return;fade.dir=1;fade.cb=cb;}
+  // Movimiento con límites según la zona (y edificios sólidos en la Aldea).
+  function moveP(dx,dy){
+    const B=zone==='dungeon'?[70,W-70,85,H-65]:[30,WW-30,70,WH-30];
+    player.x=clamp(player.x+dx,B[0],B[1]);player.y=clamp(player.y+dy,B[2],B[3]);
+    if(zone!=='dungeon')for(const[x,y,w,h]of HUBS[zone].bld)if(player.x>x-10&&player.x<x+w+10&&player.y>y&&player.y<y+h)player.y=y+h;
+  }
+  // Voltereta: invulnerable. Velocidad 1.5x→0.5x (lineal), media = 1x ⇒ misma distancia que caminar en ROLL_T.
+  const ROLL_T=.7,ROLL_CD=1.1;
+  // Velocidad: 3.0x→1.95x en el salto (0.2 s), luego 0.7x→0.12x al caer y levantarse. Media = 1x (misma distancia que caminar).
+  const rollK=t=>t<.2?3*(1-.35*t/.2):.7-.58*((t-.2)/.5);
+  function roll(){
+    if(!running||player.roll||rollCd>0)return;
+    let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+    if(!dx&&!dy){dx=player.faceX;dy=player.faceY;}
+    const l=Math.hypot(dx,dy)||1;player.roll={t:0,x:dx/l,y:dy/l};rollCd=ROLL_CD;sfx('roll');
+  }
+  // Controles reasignables: cada acción tiene una lista de códigos ('mouse0' = clic izq.). Un futuro menú solo edita BIND.
+  const BIND={attack:['mouse0',' '],roll:['shift'],skill1:['q'],skill2:['e'],pause:['escape'],inv:['i','tab'],potion:['r'],interact:['f'],passives:['u'],mute:['m']};
+  function press(code,rep){
+    const is=a=>BIND[a].includes(code);
+    if(is('attack')){holdAtk=true;if(!rep&&WEAPONS[wpn].proj)attack();}   // arco: dispara al apretar; melee: ataca al soltar
+    if(rep)return;
+    if(is('roll'))roll();
+    if(is('skill1'))useSkill(0);
+    if(is('skill2'))useSkill(1);
+    if(is('pause')){if(menu)resume();else if(running)pauseMenu();}
+    if(is('inv')){if(menu==='inv'||menu==='pas')resume();else if(running)invMenu();}
+    if(is('passives')){if(menu==='pas')resume();else if(running)passMenu();}
+    if(is('mute')){muted=!muted;note(muted?'Sonido: apagado':'Sonido: encendido');}
+    if(is('potion')&&running&&potions>0&&player.hp<player.maxHp){potions--;heal(40);}
+    if(is('interact')&&running&&near)({herrero,tienda,cofre})[near.id]();
+  }
+  const release=code=>{if(!BIND.attack.includes(code))return;const was=holdAtk;holdAtk=false;if(was&&running&&!WEAPONS[wpn].proj)attack();};   // soltar = golpe como un clic normal
+  // ---- Dibujo de los mapas seguros y del HUD
+  const label=(t,x,y)=>{ctx.fillStyle='#d5d0c4';ctx.font='12px system-ui';ctx.textAlign='center';ctx.fillText(t,x,y);};
+  function drawHub(){
+    const h=HUBS[zone],pre=zone==='pre';
+    rect(0,0,WW,WH,pre?'#24272c':'#2e4a33');
+    for(let y=0;y<WH;y+=tile)for(let x=0;x<WW;x+=tile)if((x+y)/tile%2<1)rect(x,y,tile,tile,pre?'#292d33':'#34543a');
+    if(!pre){rect(0,400,WW,100,'#6b5b43');rect(WW-60,400,60,100,'#8a7655');label('Pre-dungeon →',WW-100,390);}
+    for(const[x,y,w,hh,c,l]of h.bld){rect(x,y,w,hh,c);rect(x,y,w,28,'#2b2320');rect(x+w/2-18,y+hh-50,36,50,'#1a1411');label(l,x+w/2,y-8);}
+    for(const n of h.npcs){
+      if(n.id==='cofre'){rect(n.x-18,n.y-10,36,24,n.c);rect(n.x-3,n.y-2,6,8,'#e7bd72');}
+      else{rect(n.x-10,n.y-8,20,24,n.c);rect(n.x-7,n.y-18,14,11,'#d7b18a');}
+      label(n.n,n.x,n.y-26);if(n===near)label('F: interactuar',n.x,n.y+36);}
+    if(pre){
+      PRE_DOORS.forEach((x,i)=>{const open=i===0;rect(x-40,0,80,60,open?'#0e1316':'#7a3b32');
+        if(!open)for(let b=0;b<5;b++)rect(x-34+b*16,0,4,60,'#b98a4f');label('Zona '+(i+1),x,80);});
+      rect(WW/2-60,WH-30,120,30,'#6b5b43');label('↓ Aldea',WW/2,WH-40);}
+    ctx.strokeStyle='#56605a';ctx.lineWidth=6;ctx.strokeRect(0,0,WW,WH);
+  }
+  function drawHud(){
+    ctx.textAlign='left';
+    rect(14,12,206,20,'#1d0f11');rect(17,15,Math.max(0,200*player.hp/player.maxHp),14,'#c8443c');   // vida
+    ctx.fillStyle='#fff';ctx.font='bold 11px system-ui';ctx.fillText(Math.ceil(player.hp)+' / '+player.maxHp,22,26);
+    rect(14,36,156,12,'#0f1d25');const nd=xpNeed(level),mx=level>=MAXLVL;rect(17,39,mx?150:Math.min(150,150*(xp+runXp)/nd),6,'#3a7f99');rect(17,39,mx?150:150*xp/nd,6,'#5cc3e8'); // oscuro = XP de la run (sin cobrar)                                    // experiencia
+    ctx.fillStyle='#e8e2d4';ctx.font='bold 15px system-ui';ctx.fillText(level>=MAXLVL?level+' MAX':level,178,48);                  // nivel
+    if(pts()>0){ctx.fillStyle='#e7bd72';ctx.font='12px system-ui';ctx.fillText('★ '+pts()+' punto(s) de elemento (U)',14,68);}
+    const g=String(gold);ctx.font='bold 16px system-ui';ctx.textAlign='right';ctx.fillStyle='#e7bd72';ctx.fillText(g,W-16,28); // oro
+    const ix=W-16-ctx.measureText(g).width-20;
+    for(const[p,q]of[[ix-6,25],[ix,20]]){ctx.fillStyle='#b8862f';ctx.beginPath();ctx.arc(p,q,8,0,7);ctx.fill();ctx.fillStyle='#f3cf7a';ctx.beginPath();ctx.arc(p,q,5.5,0,7);ctx.fill();}
+    if(potions){ctx.font='12px system-ui';ctx.fillStyle='#d5d0c4';ctx.fillText('R · Pociones ×'+potions,W-16,48);}
+    ctx.textAlign='center';ctx.fillStyle='#d5d0c4';ctx.font='13px system-ui';
+    if(zone==='dungeon'){const all=map.flat();ctx.fillText('ZONA 1 · PISO '+room+' · SALA '+all.filter(r=>r.cleared).length+'/'+all.length,W/2,24);
+      map.forEach((row,y)=>row.forEach((r,x)=>{ // minimapa (abajo a la derecha)
+        ctx.fillStyle=(x===cx&&y===cy)?'#e7bd72':r.cleared?'#56805f':r.seen?'#8a4f45':'#2a3238';ctx.fillRect(W-60+x*16,H-48+y*12,14,10);}));}
+    else ctx.fillText(zone==='pre'?'PRE-DUNGEON':'ALDEA',W/2,24);
+  }
+  // ---- Sonido: sintetizado con WebAudio (sin archivos). M = silenciar.
+  let AC=null,muted=false;const lastS={};
+  function sfx(n){
+    if(muted)return;const t=performance.now();if(lastS[n]&&t-lastS[n]<50)return;lastS[n]=t;
+    const P={atk:[300,150,.08,'square'],hit:[200,90,.07,'sawtooth'],crit:[520,180,.12,'square'],skill:[200,700,.25,'sine'],roll:[400,150,.12,'triangle'],
+      pick:[600,1000,.12,'triangle'],hurt:[160,60,.2,'sawtooth'],lvl:[400,900,.5,'square'],door:[110,70,.3,'triangle'],die:[300,50,.6,'sawtooth']}[n];
+    try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();
+      const o=AC.createOscillator(),g=AC.createGain(),T=AC.currentTime;o.type=P[3];
+      o.frequency.setValueAtTime(P[0],T);o.frequency.exponentialRampToValueAtTime(P[1],T+P[2]);
+      g.gain.setValueAtTime(.07,T);g.gain.exponentialRampToValueAtTime(.001,T+P[2]);o.connect(g);g.connect(AC.destination);o.start();o.stop(T+P[2]);}catch(e){}
+  }
+  const TIP={fuego:['Explosión que daña y quema a los enemigos.','Área: círculo alrededor de ti (radio 100).'],
+    agua:['Ola que daña poco y ralentiza 3 s.','Área: círculo alrededor de ti (radio 140).'],
+    tierra:['Escudo que absorbe daño durante 5 s.','Sin área: te protege solo a ti.'],
+    aire:['Salto veloz e invulnerable que empuja.','Impacta en área al caer (radio 70).']};
+  // Iconos de hechizos
+  function icon(k,x,y){
+    ctx.save();ctx.translate(x,y);ctx.fillStyle=ELEMS[k].c;ctx.strokeStyle=ELEMS[k].c;ctx.lineWidth=2.5;ctx.beginPath();
+    if(k==='fuego'){ctx.moveTo(0,-14);ctx.quadraticCurveTo(14,0,0,14);ctx.quadraticCurveTo(-14,0,0,-14);ctx.fill();
+      ctx.fillStyle='#ffe29a';ctx.beginPath();ctx.moveTo(0,-4);ctx.quadraticCurveTo(6,4,0,10);ctx.quadraticCurveTo(-6,4,0,-4);ctx.fill();}
+    else if(k==='agua'){ctx.moveTo(0,-14);ctx.lineTo(10,2);ctx.arc(0,4,10,0,Math.PI);ctx.closePath();ctx.fill();}
+    else if(k==='tierra'){ctx.moveTo(-13,10);ctx.lineTo(-7,-8);ctx.lineTo(4,-13);ctx.lineTo(13,-2);ctx.lineTo(10,10);ctx.closePath();ctx.fill();}
+    else for(const r of[12,8,4]){ctx.beginPath();ctx.arc(0,0,r,.3,4.2);ctx.stroke();}
+    ctx.restore();
+  }
+  // Barra de hechizos (abajo, centro): 2 usados (Q/E) + 2 slots vacíos para futuros hechizos.
+  function drawSpells(){
+    const x0=W/2-100,y0=H-60;
+    for(let i=0;i<4;i++){const x=x0+i*52,k=elems[i];
+      rect(x,y0,44,44,'#0f1418');ctx.strokeStyle=k?ELEMS[k].c:'#3a444c';ctx.lineWidth=2;ctx.setLineDash(k?[]:[4,4]);ctx.strokeRect(x+1,y0+1,42,42);ctx.setLineDash([]);
+      if(k){icon(k,x+22,y0+22);if(cd[i]>0){ctx.globalAlpha=.65;rect(x,y0,44,44*cd[i]/ELEMS[k].cd,'#000');ctx.globalAlpha=1;
+        ctx.fillStyle='#fff';ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.fillText(cd[i].toFixed(1),x+22,y0+27);}}
+      ctx.fillStyle='#9ca4aa';ctx.font='11px system-ui';ctx.textAlign='left';ctx.fillText(['Q','E','',''][i],x+4,y0+12);}
+    if(mouse.on)for(let i=0;i<4;i++){const x=x0+i*52;   // ventana descriptiva al pasar el puntero
+      if(mouse.x<x||mouse.x>x+44||mouse.y<y0||mouse.y>y0+44)continue;
+      const k=elems[i],L=k?[ELEMS[k].sk,TIP[k][0],'Enfriamiento: '+ELEMS[k].cd+' s',TIP[k][1]]:['Slot libre','Aquí podrán ir más hechizos en el futuro.'];
+      const bw=300,bh=14*L.length+16,bx=clamp(x+22-bw/2,6,W-bw-6),by=y0-bh-8;
+      rect(bx,by,bw,bh,'#171d23');ctx.strokeStyle=k?ELEMS[k].c:'#59616a';ctx.lineWidth=2;ctx.strokeRect(bx,by,bw,bh);ctx.textAlign='left';
+      L.forEach((t,j)=>{ctx.fillStyle=j===0?(k?ELEMS[k].c:'#d5d0c4'):'#c0c6c8';ctx.font=(j===0?'bold ':'')+'12px system-ui';ctx.fillText(t,bx+10,by+17+j*14);});}
+  }
+  // Mochila (abajo a la izquierda): clic o Tab abre el inventario. Punto dorado = hay puntos de elemento por gastar.
+  function drawBagIcon(){
+    const x=14,y=H-62;rect(x+6,y+14,34,30,'#8a5a32');rect(x+10,y+6,26,10,'#a87945');rect(x+6,y+14,34,4,'#6b4426');rect(x+20,y+24,6,8,'#e7bd72');
+    ctx.fillStyle='#d5d0c4';ctx.font='10px system-ui';ctx.textAlign='left';ctx.fillText('Tab',x+14,y+56);
+    if(pts()>0){ctx.fillStyle='#e7bd72';ctx.beginPath();ctx.arc(x+40,y+12,6,0,7);ctx.fill();}
+  }
+  function drawToast(){
+    if(TESTER){ctx.fillStyle='#e5483e';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText('MODO TESTER',W/2,40);}
+    if(!toast||performance.now()>=toast.until)return;
+    ctx.font='bold 14px system-ui';ctx.textAlign='center';const w=ctx.measureText(toast.txt).width+30;
+    rect(W/2-w/2,70,w,30,'#171d23');ctx.strokeStyle='#e7bd72';ctx.lineWidth=2;ctx.strokeRect(W/2-w/2,70,w,30);ctx.fillStyle='#e7bd72';ctx.fillText(toast.txt,W/2,90);
+  }
+  function drawFade(){if(fade.a>0){ctx.globalAlpha=fade.a;rect(0,0,W,H,'#000');ctx.globalAlpha=1;}}
+  // ---- Mapa del piso: cuadrícula de salas conectadas. `room` = número de piso.
+  const curRoom=()=>map[cy][cx];
+  const floorDone=()=>map.every(r=>r.every(c=>c.cleared));
+  const doors=()=>({n:cy>0,s:cy<map.length-1,w:cx>0,e:cx<map[0].length-1});
+  function newFloor(){
+    const gh=room>1?3:2;                       // el mapa crece desde el piso 2
+    map=Array.from({length:gh},()=>Array.from({length:3},()=>({cleared:false,seen:false,n:2+room+(Math.random()*2|0)})));
+    cx=0;cy=0;map[0][0].cleared=true;map[0][0].n=0;   // sala inicial sin enemigos
+    player.x=W/2;player.y=H/2+80;enterRoom();
+  }
+  // Al entrar: limpia efectos y, si la sala no está despejada, genera el encuentro (puertas cerradas mientras haya enemigos).
+  function enterRoom(){
+    const r=curRoom();r.seen=true;sfx('door');projectiles=[];fx=[];particles=[];enemies=[];loot=[];
+    if(!r.cleared)spawnRoom(r.n);
+  }
+  // Cruzar una puerta: solo con la sala despejada, caminando hacia el hueco de la pared.
+  function tryDoors(mx,my){
+    if(enemies.length)return;const d=doors();
+    if(d.n&&my<0&&player.y<=87&&Math.abs(player.x-W/2)<45){cy--;player.y=H-100;enterRoom();}
+    else if(d.s&&my>0&&player.y>=H-67&&Math.abs(player.x-W/2)<45){cy++;player.y=100;enterRoom();}
+    else if(d.w&&mx<0&&player.x<=72&&Math.abs(player.y-H/2)<45){cx--;player.x=W-100;enterRoom();}
+    else if(d.e&&mx>0&&player.x>=W-72&&Math.abs(player.y-H/2)<45){cx++;player.x=100;enterRoom();}
+  }
+  function drawDoors(){
+    const locked=enemies.length>0,d=doors();
+    const Z={n:[W/2-40,0,80,47],s:[W/2-40,H-40,80,40],w:[0,H/2-40,47,80],e:[W-47,H/2-40,47,80]};
+    for(const k in Z){if(!d[k])continue;const z=Z[k];
+      rect(z[0],z[1],z[2],z[3],locked?'#7a3b32':'#0e1316');
+      if(locked)for(let i=0;i<5;i++)k==='n'||k==='s'?rect(z[0]+8+i*16,z[1],4,z[3],'#b98a4f'):rect(z[0],z[1]+8+i*16,z[2],4,'#b98a4f');}
+  }
+  // ---- Nivel máximo 40. XP para pasar de L a L+1: crece x1,7 por nivel hasta el 5 (100, 170, 289, 491, 835…) y luego más suave.
+  const MAXFLOORS=5,MAXLVL=40;
+  const xpNeed=L=>Math.round(L<=5?100*Math.pow(1.7,L-1):835*Math.pow(L/5,3));
+  // Modo tester: abrí el juego con ?tester en la URL (ej. index.html?tester). Da todas las armas, nivel 5 y reset de elementos gratis.
+  const TESTER=typeof location!=='undefined'&&/[?&]tester/.test(location.search);
+  // ---- Rarezas (k = cantidad de estadísticas genéricas). Por ahora SOLO se generan comunes.
+  const RARITY={comun:{n:'Común',c:'#e8e2d4',k:2},poco_comun:{n:'Poco común',c:'#6bd16b',k:3},raro:{n:'Raro',c:'#5f9cf0',k:4},
+    unico:{n:'Único',c:'#f0d24a',k:5},legendario:{n:'Legendario',c:'#e5483e',k:6}};
+  // Piezas de armadura: `spec` = estadística específica de la pieza (siempre aparece, se suma a las genéricas).
+  const GEAR={casco:{n:'Casco',spec:{reach:[.04,.08]}},torso:{n:'Torso',spec:{}},guantes:{n:'Guantes',spec:{}},
+    pantalones:{n:'Pantalones',spec:{}},mano2:{n:'Escudo',spec:{}},botas:{n:'Botas',spec:{ms:[.06,.12]}}};
+  const BAG_MAX=23;                    // 24 celdas: la primera es de consumibles
+  const STAT_LBL={ms:'Vel. de movimiento',as:'Vel. de ataque',reach:'Alcance',crit:'Prob. crítico',pspd:'Vel. de proyectil'};
+  const rnd=(a,b)=>a+Math.random()*(b-a);
+  const pickN=(arr,n)=>arr.slice().sort(()=>Math.random()-.5).slice(0,n);
+  const ed=k=>(1+GT.edmg[k])*(1+.08*Math.max(0,el[k]-1));            // multiplicador de daño elemental
+  let itemId=0;
+  // Generador. Anclaje por ranura: las armas NO dan vida ni resistencias; la armadura NO da ataque/crítico/proyectil.
+  // El tier aumenta la magnitud, la cantidad de elementos de daño (2 desde tier 2) y de resistencias (= tier).
+  function genItem(slot,tier=1,rar='comun',ft){
+    const ek=Object.keys(ELEMS),m=1+.25*(tier-1),st={};let pool,type=null,base;
+    if(slot==='arma'){type=ft||pickN(Object.keys(WEAPONS),1)[0];base=WEAPONS[type].n;
+      pool=['as','ms','edmg','reach','crit'];if(WEAPONS[type].proj)pool.push('pspd');}
+    else{base=GEAR[slot].n;pool=['hp','edmg','res','ms'];for(const k in GEAR[slot].spec)st[k]=+(rnd(...GEAR[slot].spec[k])*m).toFixed(3);}
+    const V={hp:()=>Math.round(rnd(8,16)*m),ms:()=>+(rnd(.01,.03)*m).toFixed(3),as:()=>+(rnd(.04,.08)*m).toFixed(3),
+      reach:()=>+(rnd(.04,.08)*m).toFixed(3),crit:()=>+(rnd(.02,.04)*m).toFixed(3),pspd:()=>+(rnd(.05,.10)*m).toFixed(3)};
+    for(const k of pickN(pool.filter(k=>!(k in st)),RARITY[rar].k)){
+      if(k==='edmg'||k==='res'){st[k]={};for(const e of pickN(ek,k==='edmg'?(tier>=2?2:1):Math.min(4,tier)))st[k][e]=+(rnd(.04,.09)*m).toFixed(3);}
+      else st[k]=V[k]();}
+    return{id:++itemId,slot,type:slot==='mano2'?'escudo':type,name:base+' '+['básico','reforzado','superior'][Math.min(2,tier-1)],rarity:rar,tier,st};
+  }
+  // Drop de PRUEBA: solo piezas dropeables (no amuletos ni anillos), solo comunes.
+  function dropLoot(x,y){
+    const tier=room<3?1:room<6?2:3;
+    loot.push({x,y,item:genItem(pickN(['casco','torso','guantes','arma','mano2','pantalones','botas'],1)[0],tier)});
+  }
+  // Totales del equipo equipado (se recalculan al cambiar equipo/nivel). Vida máxima = base por nivel + equipo.
+  function recalc(){
+    GT={hp:0,ms:0,as:0,reach:0,crit:0,pspd:0,edmg:{fuego:0,agua:0,tierra:0,aire:0},res:{fuego:0,agua:0,tierra:0,aire:0}};
+    for(const it of Object.values(equip)){if(!it)continue;
+      for(const k in it.st){if(k==='edmg'||k==='res')for(const e in it.st[k])GT[k][e]+=it.st[k][e];else GT[k]+=it.st[k];}}
+    for(const e in GT.res)GT.res[e]=Math.min(.75,GT.res[e]);   // tope de resistencia 75%
+    player.maxHp=100+8*(level-1)+GT.hp;player.hp=Math.min(player.hp,player.maxHp);
+  }
+  const pct=b=>(b>=0?'+':'')+Math.round(b*100)+'%';
+  function stats(){const w=WEAPONS[wpn],b={as:.02*wLv+GT.as,reach:GT.reach,pspd:GT.pspd};
+    return{dmg:w.dmg*(1+.12*wLv),as:w.as*(1+b.as),crit:Math.min(1,w.crit+GT.crit),reach:w.reach*(1+b.reach),pspd:(w.pspd||0)*(1+b.pspd),b};}
+  const resume=()=>{menu=null;close();};
+  // Pausa (Esc), independiente del inventario.
+  function pauseMenu(){
+    menu='pause';Object.keys(keys).forEach(k=>keys[k]=false);   // evita teclas "pegadas" al reanudar
+    modal('Pausa','Salir al menú principal descarta el progreso de esta expedición.',[
+      {l:'Reanudar',f:resume},{l:'Salir al menú principal',f:showStart}]);
+  }
+  // ---- Inventario (Tab / I): [muñeco de equipo | características y elementos] y debajo la mochila.
+  const DOLL=[['anillo1','casco','amuleto'],['arma','torso','mano2'],['guantes','pantalones','anillo2'],[null,'botas',null]];
+  const SLOT_N={casco:'Casco',torso:'Torso',guantes:'Guantes',arma:'Arma',mano2:'Mano izq.',pantalones:'Pantalones',botas:'Botas',amuleto:'Amuleto',anillo1:'Anillo 1',anillo2:'Anillo 2'};
+  const itTxt=it=>Object.entries(it.st).flatMap(([k,v])=>(k==='edmg'||k==='res')
+    ?Object.entries(v).map(([e,x])=>(k==='edmg'?'Daño de ':'Resist. a ')+ELEMS[e].n+' +'+Math.round(x*100)+'%')
+    :[k==='hp'?'Vida +'+v:STAT_LBL[k]+' +'+Math.round(v*100)+'%']).join('\n')
+    +(it.type?'\n'+(it.type==='escudo'?'Escudo (1 mano)':WEAPONS[it.type].hands+' mano(s)'):'');
+  const cellH=(it,act,empty,price)=>it
+    ?`<div class="cell${it.run?' run':''}" data-a="${act}" title="${it.name} (${RARITY[it.rarity].n})\n${itTxt(it)}${it.run?'\n⚑ Obtenido en esta run: se pierde si morís':''}" style="border-color:${RARITY[it.rarity].c};color:${RARITY[it.rarity].c}">${it.name}${price!=null?'<br>'+price+' oro':''}</div>`
+    :`<div class="cell empty">${empty||''}</div>`;
+  function equipFrom(i){
+    const it=bag[i];if(!it)return;
+    if(it.slot==='mano2'&&WEAPONS[equip.arma.type].hands===2)return note('Tu arma es de 2 manos: no podés usar escudo');
+    if(it.slot==='arma'&&WEAPONS[it.type].hands===2&&equip.mano2){   // 2 manos: libera la mano izquierda
+      if(bag.length>=BAG_MAX)return note('Mochila llena');bag.push(equip.mano2);equip.mano2=null;}
+    const old=equip[it.slot];equip[it.slot]=it;if(old)bag[i]=old;else bag.splice(i,1);
+    if(it.slot==='arma')wpn=it.type;recalc();
+  }
+  // Subir un elemento (máx. 2 elementos distintos, nivel 1-10). Se usa desde el menú de pasivas.
+  function elUp(v){if(pts()>0&&el[v]<10&&(el[v]>0||!elems[1])){if(el[v]===0)elems[elems[0]?1:0]=v;el[v]++;}}
+  function invAct(a){
+    const[t,v]=a.split(':');
+    if(t==='eq'){if(v!=='arma'&&equip[v]&&bag.length<BAG_MAX){bag.push(equip[v]);equip[v]=null;recalc();}}
+    else if(t==='bag')equipFrom(+v);
+    else if(t==='pot'&&potions>0&&player.hp<player.maxHp){potions--;heal(40);}
+    invMenu();
+  }
+  function invMenu(){
+    menu='inv';const S=stats();
+    const row=(a,b,c)=>`<div${c?` style="color:${c}"`:''}><span>${a}</span><span>${b}</span></div>`;
+    const eRow=k=>`<div style="color:${ELEMS[k].c};${elems[1]&&!el[k]?'opacity:.3':''}"><span>${ELEMS[k].n}</span><span>${el[k]}/10</span></div>`;
+    const doll=DOLL.flat().map(k=>k?(k==='mano2'&&WEAPONS[equip.arma.type].hands===2?'<div class="cell empty">2 manos</div>':cellH(equip[k],'eq:'+k,SLOT_N[k])):'<div></div>').join('');
+    const rows=[row('Puntos de elemento',pts()),...Object.keys(ELEMS).map(eRow),
+      row('Nivel',level+(level>=MAXLVL?' (MÁX)':'')),row('Vitalidad',Math.ceil(player.hp)+' / '+player.maxHp),
+      row('Daño físico',S.dmg.toFixed(1)),row('Vel. de ataque',pct(S.b.as)),
+      row('Prob. crítico',Math.round(S.crit*100)+'%'),row('Alcance',pct(S.b.reach)),
+      row('Vel. de proyectil',S.pspd?pct(S.b.pspd):'—'),
+      row('Vel. de movimiento',pct(GT.ms)),
+      ...Object.keys(ELEMS).map(k=>row('Daño de '+ELEMS[k].n,pct(GT.edmg[k]),ELEMS[k].c)),
+      ...Object.keys(ELEMS).map(k=>row('Resist. a '+ELEMS[k].n,Math.round(GT.res[k]*100)+'%',ELEMS[k].c))].join('');
+    const cells=[potions?`<div class="cell" data-a="pot" title="Poción de vida: cura 40">Poción ×${potions}</div>`:'<div class="cell empty">Consumibles</div>'];
+    for(let i=0;i<BAG_MAX;i++)cells.push(cellH(bag[i],'bag:'+i,''));
+    modal('Inventario','',[{l:'Pasivas (U)',f:passMenu},{l:'Cerrar (Tab / I)',f:resume}],
+      `<div class="inv"><div class="doll">${doll}</div><div class="stats">${rows}</div></div><div style="text-align:left;color:#9ca4aa;font-size:12px;margin:2px 0">Mochila (clic para equipar) · ⚑ = obtenido en esta run</div><div class="bag">${cells.join('')}</div>`);
+    $('info').onclick=e=>{const t=e.target.closest('[data-a]');if(t)invAct(t.dataset.a);};
+  }
+  // Menú aparte de pasivas: 3 franjas (nivel 1, 5 y 10 de cada elemento). Solo la del nivel 1 tiene efecto por ahora.
+  function passMenu(){
+    menu='pas';const D={fuego:'Tus ataques queman',agua:'Curás 4 de vida al matar',tierra:'-20% de daño recibido',aire:'+15% de velocidad de movimiento'};
+    const ks=Object.keys(ELEMS);
+    const head=ks.map(k=>`<div style="color:${ELEMS[k].c};font-weight:700;text-align:center;${elems[1]&&!el[k]?'opacity:.3':''}">${ELEMS[k].n} (${el[k]}/10)<br><button class="plus" data-a="el:${k}" ${pts()>0&&el[k]<10&&(el[k]>0||!elems[1])?'':'disabled'}>+</button></div>`).join('');
+    const body=[1,5,10].flatMap(f=>ks.map(k=>{const on=el[k]>=f;
+      return `<div class="cell${on?'':' empty'}" style="height:auto;min-height:56px;padding:6px;${elems[1]&&!el[k]?'opacity:.3;':''}${on?'border-color:'+ELEMS[k].c+';color:'+ELEMS[k].c:''}">Nv ${f}: ${f===1?D[k]:'Próximamente'}</div>`;})).join('');
+    modal('Pasivas por elemento',`Puntos de elemento: ${pts()} · Máximo 2 elementos · Cada franja se activa al alcanzar ese nivel`,[...(TESTER?[{l:'[TESTER] Reset de elementos gratis',f:()=>{el={fuego:0,agua:0,tierra:0,aire:0};elems=[null,null];cd=[0,0];passMenu();}}]:[]),{l:'Volver al inventario',f:invMenu}],`<div class="bag" style="grid-template-columns:repeat(4,1fr)">${head}${body}</div>`);
+    $('info').onclick=e=>{const t=e.target.closest('[data-a]');if(t){elUp(t.dataset.a.split(':')[1]);passMenu();}};
+  }
+  function update(dt){
+    // Transición en negro: fade-out → cambio de zona → fade-in. El juego queda congelado mientras dura.
+    if(fade.dir){fade.a=clamp(fade.a+fade.dir*dt*2.5,0,1);
+      if(fade.dir>0&&fade.a>=1){fade.cb();fade.dir=-1;}else if(fade.dir<0&&fade.a<=0)fade.dir=0;}
+    if(!running||fade.dir)return;
+    rollCd=Math.max(0,rollCd-dt);
+    elapsed+=dt;attackCooldown=Math.max(0,attackCooldown-dt);attackTimer=Math.max(0,attackTimer-dt);
+    player.invuln=Math.max(0,player.invuln-dt);shake=Math.max(0,shake-dt*20);
+    cd=cd.map(c=>Math.max(0,c-dt));
+    if(player.shield>0){player.shieldT-=dt;if(player.shieldT<=0)player.shield=0;}
+    let mx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+    let my=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+    const len=Math.hypot(mx,my)||1;mx/=len;my/=len;
+    if(mouse.on){const ax=mouse.x+cam.x-player.x,ay=mouse.y+cam.y-player.y,ad=Math.hypot(ax,ay)||1;player.faceX=ax/ad;player.faceY=ay/ad;} // apunta al mouse
+    else if(mx||my){player.faceX=mx;player.faceY=my;}
+    const sp=player.speed*(1+GT.ms)*(hasPas('aire')?1.15:1);
+    if(player.roll){const r=player.roll;r.t+=dt;const v=sp*rollK(r.t);moveP(r.x*v*dt,r.y*v*dt);if(r.t>=ROLL_T)player.roll=null;}
+    else moveP(mx*sp*dt,my*sp*dt);
+    near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
+    if(zone==='dungeon')tryDoors(mx,my);else tryHub();
+    for(const e of enemies){
+      e.phase+=dt*2;
+      if(e.burn>0){e.burn-=dt;e.hp-=6*dt;}
+      if(e.slow>0)e.slow-=dt;
+      const dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1,sp2=e.speed*(e.slow>0?.5:1);
+      if(d>player.r+e.r+3){e.x+=dx/d*sp2*dt;e.y+=dy/d*sp2*dt;}
+      if(d<player.r+e.r+4&&player.invuln<=0&&!(player.roll&&player.roll.t<.5)){   // invulnerable mientras salta y cae
+        let dmg=12*(hasPas('tierra')?.8:1);
+        if(player.shield>0){const ab=Math.min(player.shield,dmg);player.shield-=ab;dmg-=ab;}
+        player.hp-=dmg;sfx('hurt');player.invuln=.75;shake=7;spawnBurst(player.x,player.y,'#d76d62',8);
+        if(player.hp<=0){player.hp=0;die();return;}
+      }
+    }
+    for(const p of projectiles){
+      p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
+      for(const e of enemies)if(p.life>0&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+4){hit(e,p.dmg,p.c);p.life=0;}
+    }
+    projectiles=projectiles.filter(p=>p.life>0);
+    for(const f of fx)f.life-=dt;fx=fx.filter(f=>f.life>0);
+    for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;p.life-=dt;}
+    particles=particles.filter(p=>p.life>0);
+    for(let i=loot.length-1;i>=0;i--){const l=loot[i];   // recoger botín al pasar por encima (si hay lugar en la mochila)
+      if(Math.hypot(l.x-player.x,l.y-player.y)<26&&bag.length<BAG_MAX){l.item.run=true;bag.push(l.item);loot.splice(i,1);sfx('pick');}}   // run=true: se pierde si morís
+    killCheck();
+  }
+  function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);}
+  function drawRoom(){
+    rect(0,0,W,H,'#202b2a');
+    for(let y=42;y<H-35;y+=tile)for(let x=42;x<W-35;x+=tile){
+      rect(x,y,tile-2,tile-2,((x/tile+y/tile)%2<1)?'#293735':'#2b3936');rect(x+4,y+4,2,2,'#34443f');}
+    rect(0,0,W,42,'#171c20');rect(0,H-35,W,35,'#171c20');rect(0,0,42,H,'#171c20');rect(W-42,0,42,H,'#171c20');
+    rect(42,42,W-84,5,'#56605a');rect(42,H-40,W-84,5,'#56605a');rect(42,42,5,H-84,'#56605a');rect(W-47,42,5,H-84,'#56605a');
+    drawDoors();
+    for(const x of [100,W-100]){
+      rect(x-4,66,8,22,'#60462f');rect(x-5,57,10,12,'#e3a65c');
+      ctx.globalAlpha=.12;ctx.fillStyle='#ffbb67';ctx.beginPath();ctx.arc(x,64,28,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;}
+    ctx.strokeStyle='#40504a';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(170,300);ctx.lineTo(184,310);ctx.lineTo(179,321);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(760,430);ctx.lineTo(746,439);ctx.lineTo(751,450);ctx.stroke();
+  }
+  function drawPlayer(){
+    const col=elems[0]?ELEMS[elems[0]].c:'#a8e8d0';
+    const x=Math.round(player.x),y=Math.round(player.y);
+    if(player.invuln>0&&Math.floor(elapsed*18)%2===0)return;
+    if(player.roll){ // salto con giro, aterriza de espaldas (aplastado) y se levanta
+      const r=player.roll,hop=r.t<.3?Math.sin(r.t/.3*Math.PI)*28:0,sy=r.t<.45?1:.45+.55*Math.min(1,(r.t-.45)/.25);
+      ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,15-hop*.2,7,0,0,Math.PI*2);ctx.fill();
+      ctx.save();ctx.translate(x,y-hop+(1-sy)*10);ctx.rotate(r.t<.45?(r.t/.45)*Math.PI*2*(r.x<0?-1:1):0);ctx.scale(1,sy);
+      rect(-11,-10,22,25,'#4e7590');rect(-8,-15,16,11,'#d7b18a');rect(-12,7,24,7,'#354e63');ctx.restore();return;}
+    ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,15,7,0,0,Math.PI*2);ctx.fill();
+    rect(x-11,y-10,22,25,'#4e7590');rect(x-8,y-15,16,11,'#d7b18a');
+    rect(x-7,y-14,4,4,'#272b30');rect(x+3,y-14,4,4,'#272b30');
+    rect(x-12,y+7,24,7,'#354e63');rect(x-10,y+3,20,3,'#b98a4f');
+    rect(x+player.faceX*13-3,y+player.faceY*13-3,6,6,col);
+    if(holdAtk&&running&&!WEAPONS[wpn].proj){ // mantener el ataque: muestra rango/área del arma (el arco no)
+      const w=WEAPONS[wpn],a0=Math.atan2(player.faceY,player.faceX)-(w.arc>=6?0:w.arc/2);
+      ctx.save();ctx.globalAlpha=.25;ctx.fillStyle=col;ctx.strokeStyle=col;ctx.setLineDash([6,6]);
+      ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,stats().reach,a0,a0+Math.min(w.arc,Math.PI*2));ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}
+    if(WEAPONS[wpn].proj){ // previsualización del arco: línea hasta el alcance total de la flecha
+      const R=stats().reach,a=Math.atan2(player.faceY,player.faceX);
+      ctx.save();ctx.strokeStyle=col;ctx.globalAlpha=attackTimer>0?.8:.3;ctx.lineWidth=2;ctx.setLineDash([8,8]);
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*R,y+Math.sin(a)*R);ctx.stroke();ctx.restore();}
+    if(player.shield>0){ctx.strokeStyle=ELEMS.tierra.c;ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,24,0,Math.PI*2);ctx.stroke();}
+    if(attackTimer>0&&atkFx&&atkFx.reach){
+      const a=atkFx.arc>=6?0:atkFx.ang-atkFx.arc/2,b=a+Math.min(atkFx.arc,Math.PI*2);
+      ctx.strokeStyle=col;ctx.lineWidth=5;ctx.globalAlpha=.85;ctx.beginPath();ctx.arc(x,y,atkFx.reach,a,b);ctx.stroke();
+      ctx.globalAlpha=.18;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,atkFx.reach,a,b);ctx.fill();ctx.globalAlpha=1;
+    }
+  }
+  function drawEnemy(e){
+    const x=Math.round(e.x),y=Math.round(e.y);
+    ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,e.r,6,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=e.burn>0?'#c98a52':e.slow>0?'#6aa6c8':'#68a77b';
+    ctx.beginPath();ctx.ellipse(x,y,e.r,e.r*.78,0,0,Math.PI*2);ctx.fill();
+    rect(x-e.r*.55,y-3,4,4,'#183328');rect(x+e.r*.25,y-3,4,4,'#183328');
+    rect(x-e.r,y-e.r-10,e.r*2,4,'#352d2d');rect(x-e.r,y-e.r-10,Math.max(0,e.hp/e.maxHp)*e.r*2,4,'#d46e62');
+  }
+  function draw(){
+    ctx.save();cam.x=clamp(player.x-W/2,0,WW-W);cam.y=clamp(player.y-H/2,0,WH-H);ctx.translate(-(cam.x|0),-(cam.y|0));
+    if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+    if(zone==='dungeon')drawRoom();else drawHub();
+    ctx.globalAlpha=.18;ctx.strokeStyle='#b88a4d';ctx.lineWidth=2;ctx.beginPath();ctx.arc(W/2,H/2,zone==='dungeon'?36:0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
+    for(const f of fx){ctx.globalAlpha=f.life/f.max;ctx.strokeStyle=f.color;ctx.lineWidth=5;
+      ctx.beginPath();ctx.arc(f.x,f.y,f.rmax*(1-f.life/f.max),0,Math.PI*2);ctx.stroke();}
+    ctx.globalAlpha=1;
+    for(const l of loot)rect(l.x-6,l.y-6+Math.sin(elapsed*4)*2,12,12,RARITY[l.item.rarity].c);
+    enemies.forEach(drawEnemy);drawPlayer();
+    for(const p of projectiles){rect(p.x-3,p.y-3,6,6,'#f2dca0');}
+    for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);rect(p.x,p.y,p.size,p.size,p.color);}
+    ctx.globalAlpha=1;ctx.restore();
+    drawHud();
+    drawSpells();drawBagIcon();drawToast();
+  }
+  function loop(t){const dt=Math.min((t-last)/1000||0,.033);last=t;update(dt);draw();drawFade();requestAnimationFrame(loop);}
+  window.addEventListener('keydown',e=>{
+    const k=e.key.toLowerCase();
+    if(['tab',' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
+    keys[k]=true;press(k,e.repeat);
+  });
+  canvas.addEventListener('mousedown',e=>{e.preventDefault();const r=canvas.getBoundingClientRect(),mx=(e.clientX-r.left)*W/r.width,my=(e.clientY-r.top)*H/r.height;
+    if(running&&e.button===0&&mx>14&&mx<60&&my>H-62&&my<H-6){invMenu();return;}   // clic en la mochila
+    press('mouse'+e.button,false);});
+  window.addEventListener('mouseup',e=>release('mouse'+e.button));
+  canvas.addEventListener('mousemove',e=>{const r=canvas.getBoundingClientRect();
+    mouse.x=(e.clientX-r.left)*W/r.width;mouse.y=(e.clientY-r.top)*H/r.height;mouse.on=true;});
+  window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;release(k);});
+  window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(running)pauseMenu();});
+  $('fs').onclick=e=>{const w=$('game-wrap');document.fullscreenElement?document.exitFullscreen():w.requestFullscreen();e.currentTarget&&e.currentTarget.blur&&e.currentTarget.blur();};
+  showStart();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
