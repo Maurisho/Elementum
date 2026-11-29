@@ -96,12 +96,12 @@
     <div id="info"></div><div id="choices"></div>
   </div>
 </div>
+<div id="item-tip" hidden></div>
 </div>
 <div id="bottom">
   <span>Movimiento: WASD o flechas · Atacar: clic · Voltereta: Shift · F: interactuar · R: poción · Hechizos: 1–5 · K: libro · Esc: pausa · Tab / I: inventario</span>
   <span>Por ahora solo la Zona 1 está abierta</span>
 </div>
-<div id="item-tip" hidden></div>
 <script>
 (() => {
   const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
@@ -167,7 +167,7 @@
     updateHud();checkFlow();
   }
   function attack(){
-    if(!running||fade.dir||player.roll||attackCooldown>0)return;
+    if(!running||fade.dir||player.roll||attackCooldown>0||zone!=='dungeon')return;
     const w=WEAPONS[wpn],S=stats(),ang=Math.atan2(player.faceY,player.faceX);
     attackCooldown=1/S.as;attackTimer=.18;sfx('atk');            // velocidad de ataque
     const crit=()=>Math.random()<S.crit;               // probabilidad de crítico (x1.5)
@@ -199,7 +199,7 @@
   function explode(p){const a=SPELLS[p.spell];fx.push({x:p.x,y:p.y,rmax:a.radius,life:.35,max:.35,color:ELEMS[a.element].c});spawnBurst(p.x,p.y,ELEMS[a.element].c,18);
     for(const e of enemies)if(Math.hypot(e.x-p.x,e.y-p.y)<=a.radius+e.r)hit(e,p.dmg,false,a.element);
   }
-  function modal(t,txt,opts,html){holdAtk=false;hideTip();$('modal-controls').hidden=!!menu||t!=='Elementum';$('bottom').hidden=true;$('mdl').classList.toggle('wide',menu==='inv'||menu==='shop'||menu==='book'||menu==='pas');
+  function modal(t,txt,opts,html){holdAtk=false;Object.keys(keys).forEach(k=>keys[k]=false);hideTip();$('modal-controls').hidden=!!menu||t!=='Elementum';$('bottom').hidden=true;$('mdl').classList.toggle('wide',menu==='inv'||menu==='shop'||menu==='book'||menu==='pas');
     $('modal-title').textContent=t;$('modal-text').textContent=txt;$('info').innerHTML=html||'';const c=$('choices');c.innerHTML='';
     for(const o of opts){const b=document.createElement('button');b.textContent=o.l;b.disabled=!!o.off;b.onclick=o.f;c.appendChild(b);}
     $('overlay').classList.remove('hidden');running=false;
@@ -324,7 +324,10 @@
   // Voltereta: invulnerable. Velocidad 1.5x→0.5x (lineal), media = 1x ⇒ misma distancia que caminar en ROLL_T.
   const ROLL_T=.7,ROLL_CD=1.1;
   // Impulso fuerte, caída lenta y recuperación gradual.
-  const rollK=t=>t<.16?4-2.4*t/.16:t<.48?.32:.32+(1-.32)*clamp((t-.48)/.22,0,1);
+  const ROLL_LOW=(ROLL_T-.448-.11)/.43;
+  const rollK=t=>t<.16?4-2.4*t/.16:t<.48?ROLL_LOW:ROLL_LOW+(1-ROLL_LOW)*clamp((t-.48)/.22,0,1);
+  // Integral exacta de velocidad: la distancia total es speed * ROLL_T, independiente del FPS.
+  function rollIntegral(t){t=clamp(t,0,ROLL_T);if(t<=.16)return 4*t-7.5*t*t;if(t<=.48)return .448+ROLL_LOW*(t-.16);const a=t-.48;return .448+.32*ROLL_LOW+ROLL_LOW*a+(1-ROLL_LOW)*a*a/.44;}
   function roll(){
     if(!running||fade.dir||player.roll||rollCd>0)return;
     let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
@@ -547,7 +550,7 @@
   function tipHtml(it){
     const rarity=RARITY[it.rarity],w=WEAPONS[it.type];let rows=[];
     const row=(n,v,c='#a7d6a5')=>'<div class="tiprow"><span>'+escHtml(n)+'</span><b style="color:'+c+'">'+escHtml(v)+'</b></div>';
-    if(w){rows.push(row('Daño base',w.dmg),row('Velocidad base',w.as+' ataques/s'),row('Crítico base',Math.round(w.crit*100)+'%'),row('Tipo',w.hands===1?'Una mano':'Dos manos','#d8c49b'));}
+    if(w){rows.push(row('Daño base',w.dmg),row('Crítico base',Math.round(w.crit*100)+'%'),row('Tipo',w.hands===1?'Una mano':'Dos manos','#d8c49b'));}
     for(const [k,v] of Object.entries(it.st||{})){if(k==='edmg'||k==='res'){for(const [e,n] of Object.entries(v))rows.push(row((k==='edmg'?'Daño de ':'Resist. a ')+ELEMS[e].n,pct(n),ELEMS[e].c));}else rows.push(row(k==='hp'?'Vitalidad':STAT_LBL[k]||k,k==='hp'?'+'+v:pct(v)));}
     if(it.slot==='scroll')rows.push('<div style="color:#e8c58d">'+escHtml(scrollInfo(it.spell,it.tier))+'</div>');
     if(it.potion)rows.push(row('Curación','40 PV'));
@@ -620,7 +623,7 @@
     if(mouse.on){const ax=mouse.x+cam.x-player.x,ay=mouse.y+cam.y-player.y,ad=Math.hypot(ax,ay)||1;player.faceX=ax/ad;player.faceY=ay/ad;} // apunta al mouse
     else if(mx||my){player.faceX=mx;player.faceY=my;}
     const sp=player.speed*(1+GT.ms);
-    if(player.roll){const r=player.roll;const step=Math.min(dt,ROLL_T-r.t);const v=sp*rollK(r.t+step/2);r.t+=step;moveP(r.x*v*step,r.y*v*step);if(r.t>=ROLL_T)player.roll=null;}
+    if(player.roll){const r=player.roll;const step=Math.min(dt,ROLL_T-r.t);const dist=sp*(rollIntegral(r.t+step)-rollIntegral(r.t));r.t+=step;moveP(r.x*dist,r.y*dist);if(r.t>=ROLL_T)player.roll=null;}
     else moveP(mx*sp*dt,my*sp*dt);
     near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
     if(zone==='dungeon')tryDoors(player.roll?player.roll.x:mx,player.roll?player.roll.y:my);else tryHub();if(fade.dir)return;
@@ -684,7 +687,7 @@
     rect(x+player.faceX*13-3,y+player.faceY*13-3,6,6,col);
     drawHeld(x,y);
     if(holdAtk&&running&&wpn!=='arco'){ // mantener el ataque: muestra rango/área del arma (el arco no)
-      const w=WEAPONS[wpn],a0=Math.atan2(player.faceY,player.faceX)-(w.arc>=6?0:w.arc/2);
+      const w=WEAPONS[wpn],a0=Math.atan2(player.faceY,player.faceX)-(w.proj?.08:w.arc>=6?0:w.arc/2);
       ctx.save();ctx.globalAlpha=.25;ctx.fillStyle=col;ctx.strokeStyle=col;ctx.setLineDash([6,6]);
       ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,stats().reach,a0,a0+Math.min(w.proj?.16:w.arc,Math.PI*2));ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();}
     if(wpn==='arco'){ // previsualización del arco: línea hasta el alcance total de la flecha
@@ -721,7 +724,7 @@
   }
   function draw(){
     ctx.save();cam.x=clamp(player.x-W/2,0,WW-W);cam.y=clamp(player.y-H/2,0,WH-H);ctx.translate(-(cam.x|0),-(cam.y|0));
-    if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+    if(shake>0)ctx.translate(Math.round((Math.random()-.5)*shake),Math.round((Math.random()-.5)*shake));
     if(zone==='dungeon')drawRoom();else drawHub();
     ctx.globalAlpha=.18;ctx.strokeStyle='#b88a4d';ctx.lineWidth=2;ctx.beginPath();ctx.arc(W/2,H/2,zone==='dungeon'?36:0,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
     for(const f of fx){const t=1-f.life/f.max,rad=f.rmax*t;ctx.globalAlpha=f.life/f.max;for(let i=0;i<32;i++){const a=i*Math.PI/16;const x=f.x+Math.cos(a)*rad,y=f.y+Math.sin(a)*rad;rect(x,y,4,4,['#a53222','#e66424','#ffb346','#fff0af'][i%4]);if(i%3===0)rect(x-3,y-3,3,3,'#ffb346');}}
@@ -745,6 +748,7 @@
     if(running&&e.button===0&&mx>14&&mx<60&&my>H-62&&my<H-6){invMenu();return;}   // clic en la mochila
     press('mouse'+e.button,false);});
   window.addEventListener('mouseup',e=>release('mouse'+e.button));
+  canvas.addEventListener('mouseleave',()=>{mouse.on=false;});
   canvas.addEventListener('mousemove',e=>{const r=canvas.getBoundingClientRect();
     mouse.x=(e.clientX-r.left)*W/r.width;mouse.y=(e.clientY-r.top)*H/r.height;mouse.on=true;});
   window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;release(k);});
