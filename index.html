@@ -184,6 +184,7 @@
     #account-screen{position:absolute;inset:0;z-index:20000;background:#0d1219ed;display:grid;place-items:center;padding:12px;overflow:auto}
   #account-screen[hidden]{display:none}
   .lab-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:14px;text-align:left;max-height:58vh;overflow:auto;padding:5px}.lab-grid label{display:block;color:#d9e3ed;font-size:12px;margin:6px 0}.lab-grid select,.lab-grid input[type=number],.lab-grid textarea{box-sizing:border-box;width:100%;background:#10151c;color:#e8e2d4;border:1px solid #54606a;padding:6px;margin-top:3px}.lab-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}.lab-grid p{font-size:12px}.lab-grid textarea[hidden]{display:none}@media(max-width:600px){.lab-grid{grid-template-columns:1fr;max-height:48vh}}
+  #lab-json{min-height:80px}#item-tip{max-height:90vh;overflow:hidden}
   #account-screen button[hidden],#guest-explain[hidden],#account-form[hidden]{display:none}
   #account-guest{background:#344a3c;border-color:#789581;color:#f1f3ea}
   #overlay:has(.inventory-panel){backdrop-filter:none;background:#080b0d66}
@@ -268,13 +269,13 @@
     stone_wall:{n:'Muralla ancestral',element:'tierra',weapons:mage,kind:'wall',mana:35,cd:14,damage:0,range:300,radius:75,duration:4,desc:'Barrera que bloquea el paso de enemigos.',up:[{duration:5},{radius:100},{duration:7,slow:1.5,slowFactor:.5},{damage:20,push:45}]},
     wind_step:{n:'Paso del viento',element:'aire',weapons:swords,kind:'dash',mana:15,cd:5,damage:24,range:145,radius:28,desc:'Avance rápido que atraviesa y daña enemigos.',up:[{range:185},{radius:38},{invuln:.65},{cd:4,range:230}]},
     cyclone:{n:'Barrido ciclónico',element:'aire',weapons:heavy,kind:'cone',mana:20,cd:6,damage:26,range:120,radius:0,arc:2.5,push:70,desc:'Barrido amplio que empuja a los enemigos.',up:[{push:100},{range:150,arc:3.2},{slow:2,slowFactor:.45},{push:145,stun:.6}]},
-    arrow_fan:{n:'Abanico de flechas',element:'aire',weapons:bows,kind:'fan',mana:20,cd:5,damage:32,range:410,speed:620,radius:0,count:5,arc:1.0,desc:'Cinco flechas en abanico; daño total repartido entre flechas.',up:[{count:7},{range:480},{speed:760,arc:1.25},{count:9,pierce:2}]},
+    arrow_fan:{n:'Abanico de flechas',element:'aire',weapons:bows,kind:'fan',mana:20,cd:5,damage:32,range:410,speed:620,radius:0,count:5,arc:1.0,desc:'Cinco flechas en abanico; daño total repartido entre flechas.',up:[{count:7,damage:36},{range:480},{speed:760,arc:1.25},{count:9,pierce:2}]},
     tornado:{n:'Tornado',element:'aire',weapons:mage,kind:'vortex',mana:30,cd:10,damage:36,range:350,radius:78,duration:3,tick:.5,speed:65,pull:90,desc:'Remolino móvil que atrae y daña a los enemigos.',up:[{pull:130},{radius:100},{duration:4},{pull:180,slow:1.5,slowFactor:.5}]}
   };
   const SPELL_IDS=Object.keys(SPELLS),spellKeys=()=>SPELL_IDS;
   const SPELL_DEFAULTS={damage:0,range:0,radius:0,speed:0,mana:0,cd:0,duration:0,tick:1,burn:0,burnDps:0,slow:0,slowFactor:0,stun:0,push:0,pull:0,shield:0,shieldTime:0,heal:0,weaken:0,weakenFactor:0,field:0,fieldDamage:0,chain:0,arc:0,count:1,pierce:1,frozenBonus:0,invuln:0,thorns:0};
   let labMode=false,labOverrides={},labSpell='fireball',labRank=1,labFree=true,labGuide=true,labLog=[],labTotal=0,labLast=0,labLastAt=0,labReposition=false,labHitCount=0,spellAim=null,spellZones=[],spellWalls=[],spellTexts=[];
-  function spellSpec(id,rank=1){const base=SPELLS[id];if(!base)return null;rank=Math.max(1,Math.min(5,Number(rank)||1));const a={...SPELL_DEFAULTS,...base};for(let j=0;j<rank-1;j++)Object.assign(a,base.up[j]);const mult=1+.25*(rank-1);for(const k of ['damage','heal','shield','burnDps','fieldDamage'])a[k]=Math.round(a[k]*mult*10)/10;a.rank=rank;if(labMode)Object.assign(a,labOverrides[id+':'+rank]||{});return a;}
+  function spellSpec(id,rank=1){const base=SPELLS[id];if(!base)return null;rank=Math.max(1,Math.min(5,Number(rank)||1));const a={...SPELL_DEFAULTS,...base};for(let j=0;j<rank-1;j++)Object.assign(a,base.up[j]);const mult=1+.25*(rank-1);for(const k of ['damage','heal','shield','burnDps','fieldDamage'])a[k]=Math.round(a[k]*mult*10)/10;a.rank=rank;a.id=id;if(labMode)Object.assign(a,labOverrides[id+':'+rank]||{});return a;}
   const spellWeapons=a=>a.weapons.map(w=>WEAPONS[w].n).join(' / ');
   const spellRankText=(id,rank)=>{const a=spellSpec(id,rank);return a.desc+' · '+spellWeapons(a);};
   const randomScroll=()=>scrollItem(SPELL_IDS[Math.floor(Math.random()*SPELL_IDS.length)],Math.min(5,room));
@@ -311,7 +312,7 @@
     for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=35+Math.random()*110;
       particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.35+Math.random()*.35,max:.7,color,size:3+Math.random()*3});}
   }
-  function hit(e,d,c,element){if(!Number.isFinite(d)||d<=0)return;if(labMode&&e.dummy){d*=1+(e.weaken>0?e.weakenFactor||0:0);labRecord(d,element);e.lastHit=elapsed;e.hp=Math.max(1,e.hp-d);spawnBurst(e.x,e.y,element?ELEMS[element].c:'#a8e8d0',6);return;}if(coopMode&&!coopHost){if(e.netId&&coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,enemy:e.netId,damage:d});spawnBurst(e.x,e.y,'#a8e8d0',4);return;}sfx(c?'crit':'hit');e.hp-=d*(1+(e.weaken>0?e.weakenFactor||0:0));spawnBurst(e.x,e.y,c?'#f2dca0':element?ELEMS[element].c:'#a8e8d0',c?12:6);}
+  function hit(e,d,c,element){if(!Number.isFinite(d)||d<=0)return;if(labMode&&e.dummy){d*=1+(e.weaken>0?e.weakenFactor||0:0);labRecord(d,element,false,e);e.lastHit=elapsed;e.hp=Math.max(1,e.hp-d);spawnBurst(e.x,e.y,element?ELEMS[element].c:'#a8e8d0',6);return;}if(coopMode&&!coopHost){if(e.netId&&coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,enemy:e.netId,damage:d});spawnBurst(e.x,e.y,'#a8e8d0',4);return;}sfx(c?'crit':'hit');e.hp-=d*(1+(e.weaken>0?e.weakenFactor||0:0));spawnBurst(e.x,e.y,c?'#f2dca0':element?ELEMS[element].c:'#a8e8d0',c?12:6);}
   function killCheck(){
     if(labMode||coopMode&&!coopHost)return;
     const dead=enemies.filter(e=>e.hp<=0);if(!dead.length)return;
@@ -377,7 +378,7 @@
     return '';
   }
   const spellDamage=a=>a.damage*(labMode?1:ed(a.element));
-  const spellScale=a=>labMode?1:ed(a.element);
+  const spellScale=a=>labMode?1:(a.remoteScale??ed(a.element));
   const targetKinds=new Set(['ground','heal','wall','vortex']);
   function spellTarget(a){const ax=mouse.on?mouse.x/zoom+cam.x:player.x+player.faceX*a.range,ay=mouse.on?mouse.y/zoom+cam.y:player.y+player.faceY*a.range;const dx=ax-player.x,dy=ay-player.y,d=Math.hypot(dx,dy)||1,m=Math.min(d,a.range);return {x:clamp(player.x+dx/d*m,48,W-48),y:clamp(player.y+dy/d*m,48,H-40)};}
   function useSkill(i){
@@ -392,16 +393,15 @@
   function spellPulse(x,y,r,color,kind='ring'){fx.push({x,y,rmax:Math.max(1,r),life:.42,max:.42,color,kind});spawnBurst(x,y,color,10);}
   function spellEffect(e,a,x,y,dmg){
     if(e.hp<=0)return;
+    if(coopMode&&!coopHost){if(e.netId&&coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,enemy:e.netId,damage:dmg,spell:a.id,rank:a.rank,x,y,scale:spellScale(a),noBurn:a.burn===0});spawnBurst(e.x,e.y,ELEMS[a.element].c,4);return;}
     const bonus=e.slow>0?a.frozenBonus:0;
     if(dmg>0)hit(e,dmg*(1+bonus),false,a.element);
-    // guests request damage through the existing host protocol; status effects run on host/solo.
-    if(coopMode&&!coopHost)return;
     if(a.burn>0){e.burn=Math.max(e.burn||0,a.burn);e.burnDps=Math.max(e.burnDps||0,a.burnDps*spellScale(a));}
     if(a.slow>0){e.slow=Math.max(e.slow||0,a.slow);e.slowFactor=Math.max(e.slowFactor||0,a.slowFactor);}
     if(a.stun>0)e.stun=Math.max(e.stun||0,a.stun);
     if(a.weaken>0){e.weaken=Math.max(e.weaken||0,a.weaken);e.weakenFactor=Math.max(e.weakenFactor||0,a.weakenFactor);}
     if(a.push>0)displaceEnemy(e,x,y,a.push);
-    if(a.chain&&e.hp<=0&&!labMode&&!e.chained){e.chained=true;spellPulse(e.x,e.y,a.radius*.8,ELEMS[a.element].c);for(const other of enemies)if(other!==e&&other.hp>0&&Math.hypot(other.x-e.x,other.y-e.y)<a.radius*.8+other.r)hit(other,dmg*.4,false,a.element);}
+    if(a.chain&&(e.hp<=0||labMode&&e.dummy&&e.hp<=1)&&!e.chained){e.chained=true;spellPulse(e.x,e.y,a.radius*.8,ELEMS[a.element].c);for(const other of enemies)if(other!==e&&other.hp>0&&Math.hypot(other.x-e.x,other.y-e.y)<a.radius*.8+other.r)hit(other,dmg*.4,false,a.element);}
   }
   function displaceEnemy(e,x,y,amount){const dx=e.x-x,dy=e.y-y,d=Math.hypot(dx,dy);if(d<.01)return;const m=amount<0?Math.max(amount,-d):amount;e.x=clamp(e.x+dx/d*m,70,W-70);e.y=clamp(e.y+dy/d*m,85,H-65);if(e.dummy)e.returnAt=elapsed+1.1;}
   function areaSpell(a,x,y,damage=spellDamage(a)){spellPulse(x,y,a.radius,ELEMS[a.element].c,a.kind);for(const e of enemies)if(Math.hypot(e.x-x,e.y-y)<=a.radius+e.r)spellEffect(e,a,x,y,damage);}
@@ -422,17 +422,19 @@
       fx.push({x,y,rmax:a.range,life:.36,max:.36,color:col,kind:a.kind,angle:ang,arc:a.arc,width:a.radius});
       if(a.kind==='dash'){moveP(dx*a.range,dy*a.range);player.invuln=Math.max(player.invuln,a.invuln||0);}
     }else if(a.kind==='shield'){player.shield=Math.max(player.shield,a.shield*spellScale(a));player.shieldT=Math.max(player.shieldT||0,a.shieldTime);player.thorns=a.thorns;spellPulse(x,y,45,col,'shield');if(labMode)labLog.unshift('Escudo: '+Math.round(player.shield)+' PV');}
-    else if(a.kind==='wall'){const t=target||spellTarget(a);spellWalls.push({a,x:t.x,y:t.y,ang:Math.atan2(t.y-y,t.x-x)+Math.PI/2,life:a.duration,hit:new Set()});spellPulse(t.x,t.y,a.radius,col,'wall');}
+    else if(a.kind==='wall'){const t=target||spellTarget(a);spellWalls.push({a,x:t.x,y:t.y,ang:Math.atan2(t.y-y,t.x-x)+Math.PI/2,life:a.duration,hit:new Set()});spellPulse(t.x,t.y,a.radius,col,'wall');if(coopMode&&!coopHost&&coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,kind:'wall',spell:id,rank:a.rank,x:t.x,y:t.y,scale:spellScale(a)});}
     else if(targetKinds.has(a.kind)){const t=target||spellTarget(a);addSpellZone(a,t.x,t.y,a.kind,a.duration,damage+a.fieldDamage*spellScale(a));spellPulse(t.x,t.y,a.radius,col,a.kind);}
     killCheck();return true;
   }
   function explode(p){const a=p.spec||spellSpec(p.spell,learned[p.spell]||1);areaSpell(a,p.x,p.y,p.dmg);if(a.field>0)addSpellZone({...a,burn:0},p.x,p.y,'ground',a.field,a.fieldDamage*spellScale(a));}
+  function applySpellHeal(amount,shield=0,time=0){const old=player.hp;heal(amount);if(shield>0){player.shield=Math.max(player.shield,shield);player.shieldT=Math.max(player.shieldT||0,time);}if(labMode&&player.hp>old){labLog.unshift('Curación: +'+(player.hp-old).toFixed(1));labLog=labLog.slice(0,8);}}
+  function shareSpellHeal(x,y,r,amount,shield,time,except){for(const peer of coopPeers){const p=peer.pose;if(peer.id===except||p.zone!=='dungeon'||p.key!==coopKey()||Math.hypot(p.x-x,p.y-y)>r||coopAwards.length>=160)continue;coopAwards.push({id:crypto.randomUUID(),user:peer.id,session:p.session,kind:'heal',amount,shield,time});}}
   function tickSpellZones(dt){
     for(const z of spellZones){
       const a=z.a;if(z.kind==='vortex'){z.x=clamp(z.x+z.dirX*a.speed*dt,70,W-70);z.y=clamp(z.y+z.dirY*a.speed*dt,85,H-65);if(!coopMode||coopHost)for(const e of enemies)if(Math.hypot(e.x-z.x,e.y-z.y)<=a.radius+e.r)displaceEnemy(e,z.x,z.y,-a.pull*dt);}
       z.life-=dt;z.next-=dt;
       while(z.next<=0&&z.ticks>0){z.next+=z.interval;z.ticks--;
-        if(z.kind==='heal'){if(Math.hypot(player.x-z.x,player.y-z.y)<=a.radius){const old=player.hp;heal(z.heal);if(a.shield){player.shield=Math.max(player.shield,a.shield*spellScale(a));player.shieldT=a.shieldTime;}if(labMode&&player.hp>old){labLog.unshift('Curación: +'+(player.hp-old).toFixed(1));labLog=labLog.slice(0,8);}}}
+        if(z.kind==='heal'){const shield=a.shield*spellScale(a);if(Math.hypot(player.x-z.x,player.y-z.y)<=a.radius)applySpellHeal(z.heal,shield,a.shieldTime);if(coopMode){if(coopHost)shareSpellHeal(z.x,z.y,a.radius,z.heal,shield,a.shieldTime,null);else if(coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,kind:'heal',spell:a.id,rank:a.rank,x:z.x,y:z.y,amount:z.heal,scale:spellScale(a)});}}
         else{for(const e of enemies)if(Math.hypot(e.x-z.x,e.y-z.y)<=a.radius+e.r)spellEffect(e,a,z.x,z.y,z.damage);}
         spawnBurst(z.x,z.y,ELEMS[a.element].c,4);
       }
@@ -997,8 +999,8 @@
     for(const e of enemies){
       e.phase+=dt*2;
       if(!coopMode||coopHost){
-        if(e.burn>0){const t=Math.min(dt,e.burn);e.burn-=dt;const dmg=(e.burnDps||6)*t;if(e.dummy){e.hp=Math.max(1,e.hp-dmg);e.lastHit=elapsed;labRecord(dmg,'fuego',true);}else e.hp-=dmg;if(e.burn<=0)e.burnDps=0;}if(e.slow>0){e.slow-=dt;if(e.slow<=0)e.slowFactor=0;}if(e.stun>0)e.stun-=dt;if(e.weaken>0){e.weaken-=dt;if(e.weaken<=0)e.weakenFactor=0;}
-        if(e.dummy){if(elapsed-(e.lastHit||0)>1.2)e.hp=Math.min(e.maxHp,e.hp+e.maxHp*dt);if(elapsed>(e.returnAt||0)){const alpha=1-Math.exp(-dt*7);e.x+=(e.homeX-e.x)*alpha;e.y+=(e.homeY-e.y)*alpha;}continue;}
+        if(e.burn>0){const t=Math.min(dt,e.burn);e.burn-=dt;const dmg=(e.burnDps||6)*t;if(e.dummy){e.hp=Math.max(1,e.hp-dmg);e.lastHit=elapsed;labRecord(dmg,'fuego',true,e);}else e.hp-=dmg;if(e.burn<=0)e.burnDps=0;}if(e.slow>0){e.slow-=dt;if(e.slow<=0)e.slowFactor=0;}if(e.stun>0)e.stun-=dt;if(e.weaken>0){e.weaken-=dt;if(e.weaken<=0)e.weakenFactor=0;}
+        if(e.dummy){if(elapsed-(e.lastHit||0)>1.2){e.hp=Math.min(e.maxHp,e.hp+e.maxHp*dt);if(e.hp>=e.maxHp)e.chained=false;}if(elapsed>(e.returnAt||0)){const alpha=1-Math.exp(-dt*7);e.x+=(e.homeX-e.x)*alpha;e.y+=(e.homeY-e.y)*alpha;}continue;}
         let target=player,dist=Math.hypot(player.x-e.x,player.y-e.y);
         if(coopMode)for(const peer of coopPeers){const p=peer.pose;if(p.zone==='dungeon'&&p.key===coopKey()){const n=Math.hypot(p.x-e.x,p.y-e.y);if(n<dist){dist=n;target=p;}}}
         const dx=target.x-e.x,dy=target.y-e.y,d=Math.hypot(dx,dy)||1,sp2=e.speed*(e.stun>0?0:e.slow>0?1-clamp(e.slowFactor||.5,0,.95):1);
@@ -1334,9 +1336,18 @@
     for(const peer of coopPeers){const p=peer.pose;if(p.zone!=='dungeon'||p.key!==key)continue;
       if(curRoom().type==='treasure'&&!curRoom().rewarded&&Math.hypot(p.x-W/2,p.y-H/2)<65){const rr=curRoom();rr.prize=rr.prize|| (Math.random()<.5?genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],Math.min(3,room)):randomScroll());rr.prize.run=true;loot.push({x:W/2,y:H/2,item:rr.prize});rr.rewarded=true;rr.state='completada';rr.cleared=true;}
       let ack=coopAcks[peer.id];if(!ack||ack.session!==p.session)ack={session:p.session,seq:0};let applied=0;
-      for(const ev of (Array.isArray(p.events)?p.events.slice(0,24):[])){if(!Number.isSafeInteger(ev.seq)||ev.seq<=ack.seq)continue;ack.seq=ev.seq;if(ev.key!==key||!Number.isFinite(ev.damage)||ev.damage<=0||applied>=5)continue;const e=enemies.find(e=>e.netId===ev.enemy&&e.hp>0);if(!e||Math.hypot(e.x-p.x,e.y-p.y)>700)continue;hit(e,Math.min(150,ev.damage),false,null);applied++;}
+      for(const ev of (Array.isArray(p.events)?p.events.slice(0,24):[])){
+        if(!Number.isSafeInteger(ev.seq)||ev.seq<=ack.seq)continue;ack.seq=ev.seq;if(ev.key!==key||applied>=24)continue;
+        const a=Object.hasOwn(SPELLS,ev.spell)&&Number.isInteger(ev.rank)&&ev.rank>=1&&ev.rank<=5?spellSpec(ev.spell,ev.rank):null;
+        if(a){if(!a.weapons.includes(p.weapon)||!Number.isFinite(ev.x)||!Number.isFinite(ev.y)||ev.x<0||ev.x>W||ev.y<0||ev.y>H||Math.hypot(ev.x-p.x,ev.y-p.y)>700)continue;a.remoteScale=clamp(Number(ev.scale)||1,1,5);
+          if(ev.kind==='heal'&&a.kind==='heal'){const amount=clamp(Number(ev.amount)||0,0,a.heal*a.remoteScale/Math.max(1,Math.ceil(a.duration/a.tick))),shield=a.shield*a.remoteScale;if(Math.hypot(player.x-ev.x,player.y-ev.y)<=a.radius)applySpellHeal(amount,shield,a.shieldTime);shareSpellHeal(ev.x,ev.y,a.radius,amount,shield,a.shieldTime,peer.id);applied++;continue;}
+          if(ev.kind==='wall'&&a.kind==='wall'){spellWalls.push({a,x:ev.x,y:ev.y,ang:Math.atan2(ev.y-p.y,ev.x-p.x)+Math.PI/2,life:a.duration,hit:new Set()});applied++;continue;}
+          const e=enemies.find(e=>e.netId===ev.enemy&&e.hp>0);if(!e||Math.hypot(e.x-p.x,e.y-p.y)>700||!Number.isFinite(ev.damage)||ev.damage<0)continue;
+          if(ev.noBurn)a.burn=0;spellEffect(e,a,ev.x,ev.y,Math.min(150,ev.damage));if(a.kind==='vortex')displaceEnemy(e,ev.x,ev.y,-a.pull*a.tick);applied++;
+        }else{if(!Number.isFinite(ev.damage)||ev.damage<=0)continue;const e=enemies.find(e=>e.netId===ev.enemy&&e.hp>0);if(!e||Math.hypot(e.x-p.x,e.y-p.y)>700)continue;hit(e,Math.min(150,ev.damage),false,null);applied++;}
+      }
       coopAcks[peer.id]=ack;
-      let free=clamp(Number(p.free)||0,0,BAG_MAX)-coopAwards.filter(a=>a.user===peer.id&&a.session===p.session&&!(Array.isArray(p.received)&&p.received.includes(a.id))).length;
+      let free=clamp(Number(p.free)||0,0,BAG_MAX)-coopAwards.filter(a=>a.item&&a.user===peer.id&&a.session===p.session&&!(Array.isArray(p.received)&&p.received.includes(a.id))).length;
       for(let i=loot.length-1;i>=0&&free>0&&coopAwards.length<160;i--){const l=loot[i];if(l.dropped||Math.hypot(l.x-p.x,l.y-p.y)>=27)continue;const it=loot.splice(i,1)[0].item;coopAwards.push({id:crypto.randomUUID(),user:peer.id,session:p.session,item:it});free--;}
     }coopAwards=coopAwards.filter(a=>!coopPeers.some(peer=>peer.id===a.user&&peer.pose.session===a.session&&Array.isArray(peer.pose.received)&&peer.pose.received.includes(a.id)));killCheck();
   }
@@ -1351,7 +1362,7 @@
     coopWorldKey=w.key;
     const total=Number(w.completedXp)||0;if(Number.isSafeInteger(total)&&total>=coopXpApplied&&total<=1000000){const delta=total-coopXpApplied;coopXpApplied=total;if(delta)applyXp(delta);}
     const ack=w.acks?.[cloudUser.id];if(ack?.session===coopSession)coopEvents=coopEvents.filter(e=>e.seq>ack.seq);
-    for(const a of (Array.isArray(w.awards)?w.awards:[])){if(a.user!==cloudUser.id||a.session!==coopSession||coopReceived.has(a.id)||bag.length>=BAG_MAX||!a.item)continue;const it=clone(a.item);it.id=++itemId;it.run=true;bag.push(it);coopReceived.add(a.id);sfx('pick');}
+    const awards=Array.isArray(w.awards)?w.awards:[];for(const a of awards){if(a.user!==cloudUser.id||a.session!==coopSession||coopReceived.has(a.id))continue;if(a.kind==='heal'){applySpellHeal(clamp(Number(a.amount)||0,0,500),clamp(Number(a.shield)||0,0,1000),clamp(Number(a.time)||0,0,10));coopReceived.add(a.id);continue;}if(bag.length>=BAG_MAX||!a.item)continue;const it=clone(a.item);it.id=++itemId;it.run=true;bag.push(it);coopReceived.add(a.id);sfx('pick');}coopReceived=new Set([...coopReceived].filter(id=>awards.some(a=>a.id===id)));
   }
   async function syncCoop(){
     if(!coopMode||coopBusy||!cloudReady)return;coopBusy=true;const session=coopSession;
@@ -1368,9 +1379,9 @@
   }
   setInterval(syncCoop,120);
   // --- Laboratorio aislado: nunca utiliza ni escribe partidas guardadas.
-  function labRecord(d,element,continuous=false){labTotal+=d;labLast+=d;if(!continuous){labHitCount++;spellTexts.push({x:enemies[0]?.x||W/2,y:(enemies[0]?.y||H/2)-30,text:'-'+d.toFixed(1),color:element?ELEMS[element].c:'#eee',life:.8});}labLastAt=elapsed;}
-  function labDummy(x=W/2,y=H/2-55){enemies=[{dummy:true,netId:'dummy',x,y,homeX:x,homeY:y,r:22,hp:1000,maxHp:1000,speed:0,phase:0,burn:0,slow:0,stun:0,weaken:0,returnAt:0,lastHit:0,elite:false}];}
-  function labSelect(id,rank,weapon){labSpell=id;labRank=rank;const a=spellSpec(id,rank);wpn=weapon&&a.weapons.includes(weapon)?weapon:a.weapons.includes(wpn)?wpn:a.weapons[0];equip.arma={...startWeapon(),type:wpn,name:WEAPONS[wpn].n};equip.mano2=null;learned[id]=rank;spellSlots=[id,null,null,null,null];recalc();cancelAttack();spellAim=null;spellCd[id]=0;}
+  function labRecord(d,element,continuous=false,e=enemies[0]){labTotal+=d;labLast+=d;if(!continuous){labHitCount++;spellTexts.push({x:e?.x||W/2,y:(e?.y||H/2)-30,text:'-'+d.toFixed(1),color:element?ELEMS[element].c:'#eee',life:.8});}labLastAt=elapsed;}
+  function labDummy(x=W/2,y=H/2-55,append=false){if(!append)enemies=[];enemies.push({dummy:true,netId:'dummy'+enemies.length,x,y,homeX:x,homeY:y,r:22,hp:1000,maxHp:1000,speed:0,phase:0,burn:0,slow:0,stun:0,weaken:0,returnAt:0,lastHit:0,elite:false});}
+  function labSelect(id,rank,weapon){labSpell=id;labRank=rank;const a=spellSpec(id,rank);wpn=weapon&&Object.hasOwn(WEAPONS,weapon)?weapon:a.weapons.includes(wpn)?wpn:a.weapons[0];equip.arma={...startWeapon(),type:wpn,name:WEAPONS[wpn].n};equip.mano2=null;learned[id]=rank;spellSlots=[id,null,null,null,null];recalc();cancelAttack();spellAim=null;spellZones=[];spellWalls=[];projectiles=[];fx=[];spellTexts=[];labLast=labHitCount=0;spellCd[id]=0;}
   function labClear(){spellZones=[];spellWalls=[];projectiles=[];fx=[];particles=[];spellTexts=[];spellAim=null;labReposition=false;labTotal=labLast=labHitCount=0;labLastAt=0;labLog=[];spellCd={};player.hp=player.maxHp;player.mana=player.maxMana;player.shield=0;player.shieldT=0;player.thorns=0;labDummy();}
   function startLab(){
     if(authBusy||cloudUser||guestMode||coopMode)return;labMode=true;labOverrides={};labFree=true;labGuide=true;labSpell='fireball';labRank=1;reset();bag=[];chest=[];level=1;xp=gold=stash=potions=wLv=0;el={fuego:1,agua:1,tierra:1,aire:1};elems=[null,null];learned=Object.fromEntries(SPELL_IDS.map(id=>[id,1]));recalc();player.speed=210;zone='dungeon';WW=W;WH=H;map=Array.from({length:9},()=>Array(9).fill(null));cx=cy=4;map[4][4]={x:4,y:4,type:'start',state:'completada',seen:true,cleared:true,n:0,wave:0,waves:0,loot:[],rewarded:false};loot=map[4][4].loot;player.x=W/2;player.y=H/2+100;labSelect(labSpell,labRank);labClear();$('account-screen').hidden=true;resume();status('Modo tester · sin guardado');note('T · editar todos los hechizos');
@@ -1380,8 +1391,8 @@
     if(!labMode)return;menu='lab';const a=spellSpec(labSpell,labRank),base=SPELLS[labSpell];
     const fields=Object.keys(SPELL_FIELDS).filter(k=>['mana','cd','damage','range','radius'].includes(k)||Object.hasOwn(base,k)||base.up.some(u=>Object.hasOwn(u,k)));
     const options=(xs,selected)=>xs.map(([id,n])=>'<option value="'+escHtml(id)+'" '+(String(id)===String(selected)?'selected':'')+'>'+escHtml(n)+'</option>').join('');
-    const html='<div class="lab-grid"><section><label>Hechizo<select id="lab-spell">'+options(SPELL_IDS.map(id=>[id,ELEMS[SPELLS[id].element].n+' · '+SPELLS[id].n]),labSpell)+'</select></label><label>Rareza<select id="lab-rank">'+options(RANKS.map((id,i)=>[i+1,RARITY[id].n]),labRank)+'</select></label><label>Arma<select id="lab-weapon">'+options(a.weapons.map(id=>[id,WEAPONS[id].n]),wpn)+'</select></label><p>'+escHtml(a.desc)+'</p><label><input id="lab-free" type="checkbox" '+(labFree?'checked':'')+'> Maná y enfriamiento libres</label><label><input id="lab-guide" type="checkbox" '+(labGuide?'checked':'')+'> Guías de alcance</label><p>Daño acumulado: '+labTotal.toFixed(1)+' · Último lanzamiento: '+labLast.toFixed(1)+'</p><p>Los cambios se aplican solo al hechizo y rareza elegidos. No modifican la partida normal.</p></section><section><div class="lab-fields">'+fields.map(k=>'<label>'+escHtml(SPELL_FIELDS[k])+'<input type="number" step="any" min="0" data-lab="'+k+'" value="'+a[k]+'"></label>').join('')+'</div><p id="lab-error" role="status"></p><button id="lab-default" type="button">Restaurar valores de esta rareza</button> <button id="lab-export" type="button">Exportar ajustes JSON</button><textarea id="lab-json" hidden readonly rows="4" style="width:100%"></textarea></section></div>';
-    modal('Modo tester · Laboratorio','Seleccioná cualquier hechizo, rareza y arma compatible. Modificá las cifras y volvé a la sala.',[{l:'Aplicar y volver a la sala',f:()=>{if(readLabFields())resume();}},{l:'Reiniciar objetivo y mediciones',f:()=>{if(readLabFields()){labClear();labMenu();}}},{l:'Reducir vida a 25% (probar curación)',f:()=>{if(readLabFields()){player.hp=player.maxHp*.25;resume();}}},{l:'Simular daño de 30 PV (probar escudo)',f:()=>{if(readLabFields()){const absorbed=Math.min(30,player.shield);player.shield-=absorbed;player.hp=Math.max(1,player.hp-30+absorbed);if(player.thorns&&absorbed>0)hit(enemies[0],absorbed*player.thorns,false,'tierra');labLog.unshift('Daño simulado: '+(30-absorbed)+' · absorbido '+absorbed);labMenu();}}},{l:TESTER?'Reiniciar laboratorio':'Salir del modo tester',f:leaveLab}],html);
+    const html='<div class="lab-grid"><section><label>Hechizo<select id="lab-spell">'+options(SPELL_IDS.map(id=>[id,ELEMS[SPELLS[id].element].n+' · '+SPELLS[id].n]),labSpell)+'</select></label><label>Rareza<select id="lab-rank">'+options(RANKS.map((id,i)=>[i+1,RARITY[id].n]),labRank)+'</select></label><label>Arma<select id="lab-weapon">'+options(Object.keys(WEAPONS).map(id=>[id,WEAPONS[id].n+(a.weapons.includes(id)?'':' · incompatible')]),wpn)+'</select></label><p>'+escHtml(a.desc)+'</p><label><input id="lab-free" type="checkbox" '+(labFree?'checked':'')+'> Maná y enfriamiento libres</label><label><input id="lab-guide" type="checkbox" '+(labGuide?'checked':'')+'> Guías de alcance</label><p>Daño acumulado: '+labTotal.toFixed(1)+' · Desde último lanzamiento: '+labLast.toFixed(1)+'</p><p>'+escHtml(spellReason(labSpell)||'Arma compatible')+'</p><p>'+labLog.slice(0,5).map(escHtml).join('<br>')+'</p><p>Los cambios se aplican solo al hechizo y rareza elegidos. No modifican la partida normal.</p></section><section><div class="lab-fields">'+fields.map(k=>'<label>'+escHtml(SPELL_FIELDS[k])+'<input type="number" step="any" min="0" data-lab="'+k+'" value="'+a[k]+'"></label>').join('')+'</div><p id="lab-error" role="status"></p><button id="lab-default" type="button">Restaurar valores de esta rareza</button> <button id="lab-export" type="button">Exportar ajustes JSON</button><textarea id="lab-json" hidden readonly rows="4" style="width:100%"></textarea></section></div>';
+    modal('Modo tester · Laboratorio','Seleccioná cualquier hechizo, rareza y arma compatible. Modificá las cifras y volvé a la sala.',[{l:'Aplicar y volver a la sala',f:()=>{if(readLabFields())resume();}},{l:'Reiniciar objetivo y mediciones',f:()=>{if(readLabFields()){labClear();labMenu();}}},{l:'Añadir dos objetivos',off:enemies.length>1,f:()=>{if(readLabFields()){labDummy(W/2-75,H/2-55,true);labDummy(W/2+75,H/2-55,true);resume();}}},{l:'Objetivo principal a 10 PV',f:()=>{if(readLabFields()){enemies[0].hp=10;enemies[0].lastHit=elapsed;enemies[0].chained=false;resume();}}},{l:'Reducir vida a 25% (probar curación)',f:()=>{if(readLabFields()){player.hp=player.maxHp*.25;resume();}}},{l:'Simular daño de 30 PV (probar escudo)',f:()=>{if(readLabFields()){const absorbed=Math.min(30,player.shield);player.shield-=absorbed;player.hp=Math.max(1,player.hp-30+absorbed);if(player.thorns&&absorbed>0)hit(enemies[0],absorbed*player.thorns,false,'tierra');labLog.unshift('Daño simulado: '+(30-absorbed)+' · absorbido '+absorbed);labMenu();}}},{l:TESTER?'Reiniciar laboratorio':'Salir del modo tester',f:leaveLab}],html);
     const change=()=>{if(!readLabFields())return;labSelect($('lab-spell').value,Number($('lab-rank').value),$('lab-weapon').value);labMenu();};
     $('lab-spell').onchange=()=>{if(!readLabFields())return;labSelect($('lab-spell').value,labRank);labMenu();};$('lab-rank').onchange=change;$('lab-weapon').onchange=change;
     $('lab-default').onclick=()=>{delete labOverrides[labSpell+':'+labRank];labMenu();};
@@ -1392,7 +1403,7 @@
     labOverrides[labSpell+':'+labRank]=next;labFree=$('lab-free').checked;labGuide=$('lab-guide').checked;return true;
   }
   function drawLabHud(){
-    const e=enemies[0],a=spellSpec(labSpell,labRank);if(!e)return;ctx.fillStyle='#11191de8';ctx.fillRect(12,101,224,112);ctx.font='12px system-ui';ctx.textAlign='left';ctx.fillStyle='#e7bd72';ctx.fillText(a.n+' · '+RARITY[RANKS[labRank-1]].n,21,118);ctx.fillStyle='#e3e7e8';ctx.fillText('Distancia: '+Math.round(Math.hypot(e.x-player.x,e.y-player.y))+' px · Alcance: '+a.range,21,136);ctx.fillText('Daño último: '+labLast.toFixed(1)+' · Impactos: '+labHitCount,21,154);ctx.fillText('Daño acumulado: '+labTotal.toFixed(1),21,172);ctx.fillText('Escudo: '+Math.round(player.shield)+' · PV objetivo: '+Math.round(e.hp),21,190);ctx.fillText('T: editar · F: mover objetivo',21,206);
+    const e=enemies[0],a=spellSpec(labSpell,labRank);if(!e)return;ctx.fillStyle='#11191de8';ctx.fillRect(12,101,224,112);ctx.font='12px system-ui';ctx.textAlign='left';ctx.fillStyle='#e7bd72';ctx.fillText(a.n+' · '+RARITY[RANKS[labRank-1]].n,21,118);ctx.fillStyle='#e3e7e8';ctx.fillText('Distancia: '+Math.round(Math.hypot(e.x-player.x,e.y-player.y))+' px · Alcance: '+a.range,21,136);ctx.fillText('Daño desde lanzamiento: '+labLast.toFixed(1)+' · Impactos: '+labHitCount,21,154);ctx.fillText('Daño acumulado: '+labTotal.toFixed(1),21,172);ctx.fillText('Escudo: '+Math.round(player.shield)+' · PV objetivo: '+Math.round(e.hp),21,190);ctx.fillText('T: editar · F: mover objetivo',21,206);
   }
   function drawSpellWorld(){
     const ring=(x,y,r,col,alpha=.25)=>{ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,Math.max(1,r),0,Math.PI*2);ctx.stroke();ctx.restore();};
