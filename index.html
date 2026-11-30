@@ -237,6 +237,13 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js"}}</script>
-<script type="module" src="./dist/boot.js"></script>
+<script>
+if(location.protocol==='file:'){
+  document.getElementById('three-load').textContent='No abras index.html directamente. En la carpeta Elementum, ejecutá JUGAR.bat y mantené abierta la ventana del servidor. Después abrí http://127.0.0.1:8000/';
+}else{
+  const module=document.createElement('script');module.type='module';module.src='./dist/boot.js';
+  module.onerror=()=>{document.getElementById('three-load').hidden=false;document.getElementById('three-load').textContent='No se pudo cargar dist/boot.js. Revisá que la rama esté actualizada y abrí el juego con JUGAR.bat.';};document.body.appendChild(module);
+}
+</script>
 </body>
 </html>

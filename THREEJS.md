@@ -3,6 +3,8 @@
 Esta rama conserva la simulación 0.19 y cambia **todo el render del juego** a Three.js r186.1 / WebGL 2. La cámara ortográfica usa las coordenadas top-down existentes. No hay un Canvas 2D pintado encima de una textura: rectángulos, polígonos, sprites y HUD son triángulos coloreados en un BufferGeometry dinámico; el texto usa un atlas SVG rasterizado en una textura. Se conserva la interfaz HTML/CSS (inventario, cuenta, NPC), necesaria en la aplicación web. Los efectos de luz elemental son un shader de pantalla aplicado solo al mundo; F8 conmuta iluminación, F9 muestra FPS y draw calls.
 
 ## Probar
+En Windows, actualizá esta rama y ejecutá `JUGAR.bat` desde la carpeta del repositorio. Requiere Node.js disponible en PATH; abrirá el navegador una vez iniciado el servidor. Si el puerto 8000 está ocupado, cerrá el servidor anterior. Si abrís index.html con doble clic, se mostrará una explicación.
+
 Con Node.js instalado, desde la raíz del repo en esta rama: `npm run dev`, abrir http://127.0.0.1:8000. El JS de ejecución ya está incluido en dist; no hace falta npm install para este servidor. Three.js y Supabase se cargan desde CDN, por lo que se requiere conexión. Alternativamente usar `python -m http.server 8000`. No abrir index.html con file://. WebGL 2 y aceleración gráfica son necesarios.
 
 ## Desarrollo
