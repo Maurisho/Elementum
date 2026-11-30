@@ -228,10 +228,10 @@
 .rpg-tabs{display:flex;gap:4px;border-bottom:1px solid #8a795e;margin:5px 0 10px}.rpg-tabs button{flex:1}
 .decode-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;text-align:left}.decode-layout p{font-size:12px;line-height:1.3}.decode-slots{display:flex;gap:6px;justify-content:center}.decode-slots .cell{width:56px;height:56px}.decode-layout hr{border:0;border-top:1px solid #4a5570;margin:10px 0}
 .identity{text-align:left;max-width:250px;margin:3px 0 8px;color:#f1e9db}.identity strong{font-size:16px}.identity>div:not(.xp-track){display:flex;justify-content:space-between;font-size:11px;color:#b9daef}.xp-track{height:6px;background:#26344c;margin-top:4px}.xp-track i{height:100%;display:block;background:#5ed6fa}
-.inventory-portrait{display:none}
+
 .control-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;text-align:left}.control-list>div{display:grid;grid-template-columns:minmax(90px,1fr) 1.3fr;gap:8px;align-items:center;border-bottom:1px solid #354057;padding:5px 0;font-size:12px}
 .settings-fields{display:grid;gap:12px;text-align:left;max-width:520px;margin:12px auto}.settings-fields label{display:block;color:#e5e9f1}.settings-fields select,.settings-fields input:not([type=checkbox]){width:100%;margin-top:5px;background:#11182b;color:#f1ebdd;border:1px solid #56647f;padding:8px}.settings-fields input[type=checkbox]{accent-color:#e7bd72}.settings-fields p{font-size:12px}
-body.immersive{overflow:hidden}body.immersive>header,body.immersive>#bottom{display:none!important}body.immersive #game-wrap{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0;display:grid;place-items:center;max-width:none}body.immersive canvas{width:100%;height:100%;object-fit:contain;object-position:center}
+body.immersive{overflow:hidden}body.immersive>header,body.immersive>#bottom{display:none!important}body.immersive #game-wrap{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0;display:grid;place-items:center;max-width:none}body.immersive canvas{width:min(100vw,160dvh);height:auto;max-height:100dvh;object-fit:contain;object-position:center}
 @media(min-width:1000px){.vault-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:680px){.vault-layout{grid-template-columns:1fr 1fr}.character-pane{grid-column:1/-1;grid-row:2}.character-grid{max-width:340px;margin:auto}.character-art{max-height:130px}.decode-layout,.control-list{grid-template-columns:1fr}#mdl.trade-panel{max-height:96%}}
 

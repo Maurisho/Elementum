@@ -35,3 +35,5 @@ Pool fijo de 1536 partículas con arrays tipados y emisión directa a BufferGeom
 
 ## 0.27 Arcane Interface
 Cofre y comercio de tres columnas con selección/arrastre y validación de ranuras, comerciante sin arrastre a stock. Elementalista: Descifrar/Fusionar juntos y Comerciar, 4 pergaminos comunes únicos por personaje (sin curación). Alias y XP, ajustes persistentes, Esc vuelve atrás, modo pantalla completa de ventana y opción nativa; el navegador controla Esc nativo. Arte de camino mate, etiquetas por hover y brazo del herrero corregido. Alias no es búsqueda pública; invitación privada sin cambios.
+
+El alias se muestra también a miembros del grupo privado, sin búsqueda pública. La barra celeste del inventario representa la experiencia (XP). El arma equipada debe sustituirse por otra antes de almacenarla. El modo de pantalla completa de ventana conserva coordenadas del puntero; Esc nativo está reservado al navegador.

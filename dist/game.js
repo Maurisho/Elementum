@@ -264,7 +264,7 @@ export const ready=(async () => {
   function transferItem(from,index,to,target=null){
     if(from===to||!['bag','chest','eq'].includes(from)||!['bag','chest','eq'].includes(to))return false;
     const source=from==='eq'?equip:from==='bag'?bag:chest,dest=to==='eq'?equip:to==='bag'?bag:chest,it=source[index];if(!it)return false;
-    if(from==='eq'&&index==='arma')return false;
+    if(from==='eq'&&index==='arma')return false; // a weapon is always required by the combat engine
     if(to==='eq'){
       const slot=equipSlotFor(it,target);if(!slot||slot==='mano2'&&WEAPONS[equip.arma.type].hands===2)return false;
       const old=equip[slot],shield=slot==='arma'&&WEAPONS[it.type].hands===2?equip.mano2:null;
@@ -450,7 +450,7 @@ export const ready=(async () => {
     for(let i=0;i<5;i++)stoneBlock(x+18,y+47+i*13,62,12,9);rect(x+28,y+70,42,36,'#21152f');rect(x+33,y+64,32,8,'#32203d');rect(x+31,y+101,36,3,'#ffb35a');for(let i=0;i<7;i++){const t=(elapsed*3+i*.18)%1;ember(x+49+(i%4-2)*5,y+98-t*27,3+Math.floor((1-t)*3),FX_PALETTES.fuego);}rect(x+37,y+34,24,16,'#3d477c');rect(x+34,y+33,30,5,'#8794c2');
     rect(x+155,y+47,64,5,'#62415e');rect(x+155,y+78,64,5,'#62415e');for(let i=0;i<4;i++){rect(x+160+i*13,y+40,11,6,'#7e94be');rect(x+162+i*13,y+41,7,2,'#d2ebff');}
     rect(x+143,y+113,43,9,'#292747');rect(x+148,y+111,32,5,'#adbeda');rect(x+156,y+122,15,15,'#596797');rect(x+145,y+136,36,6,'#393c63');
-    const strike=(Math.sin(elapsed*5)+1)/2;if(n){npcSprite(n,true);const ang=-.12-strike*1.4,hx=n.x+14+Math.cos(ang)*8,hy=n.y-10+Math.sin(ang)*9;sleeveArm(n.x,n.y,hx,hy,ang,1);worldSprite('martillo',hx,hy,ang+Math.PI/4,.7,8,16);drawHand(hx,hy);}
+    const strike=(Math.sin(elapsed*5)+1)/2;if(n){npcSprite(n,true);const pal=NPC_COLORS.herrero,ang=.28-strike*1.65,hx=n.x+16+Math.cos(ang)*7,hy=n.y-9+Math.sin(ang)*10,sx=n.x+11,sy=n.y-12,ex=sx+(hx-sx)*.56,ey=sy+(hy-sy)*.56+3;pixelLine(sx,sy,ex,ey,pal.k,7);pixelLine(ex,ey,hx,hy,pal.k,6);pixelLine(sx+1,sy+1,ex,ey,pal.B,4);pixelLine(ex+1,ey,hx,hy,pal.D,3);worldSprite('martillo',hx,hy,ang+Math.PI/4,.7,8,16);rect(hx-2,hy-2,5,5,pal.k);rect(hx-1,hy-2,3,4,pal.p);rect(hx-1,hy+1,3,1,pal.t);}
     if(strike<.17)for(let i=0;i<6;i++)rect(x+154+hash2(i,17)*21-10,y+111-hash2(i,34)*13,2,2,i%2?'#fff5b4':'#ff9b47');
     rect(x+15,y+151,w-30,31,'#4c3050');rect(x+15,y+181,w-30,5,'#2c2342');rect(x+11,y+146,w-22,12,'#996071');rect(x+13,y+147,w-26,3,'#e1a47c');for(let i=0;i<7;i++)rect(x+18+i*29,y+158,2,22,'#67405c');rect(x+28,y+142,19,4,'#a9c5e0');rect(x+174,y+140,20,6,'#9bb2d4');
   }
@@ -476,6 +476,7 @@ export const ready=(async () => {
   function npcSprite(n,working=false){
     const x=Math.round(n.x),y=Math.round(n.y),art=NPC_ART[n.id]||NPC_ART.tienda,pal=NPC_COLORS[n.id]||NPC_COLORS.tienda,bob=Math.round(Math.sin(elapsed*2.4+n.x*.03)*.65);
     ctx.save();ctx.globalAlpha=.55;ctx.fillStyle='#11182c';ctx.beginPath();ctx.ellipse(x,y+12,20,6,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    if(hoveredHub()?.n===n){const outline=Object.fromEntries(Object.keys(pal).map(k=>[k,'#ffd479']));for(const [dx,dy] of [[-2,0],[2,0],[0,-2],[0,2]])drawCharacterArt(art,outline,x+dx,y+dy,{bob});}
     drawCharacterArt(art,pal,x,y,{bob});
     if(n.id==='herrero'){const q=(1+Math.sin(elapsed*5))*.5;rect(x-9,y-12+bob,5,2,'#ac866f');rect(x+5,y-12+bob,5,2,'#ac866f');}
     if(n.id==='tienda'){const xx=x+17,yy=y-2+bob;rect(xx-4,yy-5,8,11,'#1c263f');rect(xx-3,yy-3,6,8,'#258d9a');rect(xx-2,yy-1,4,5,'#5bdece');rect(xx-1,yy-6,3,3,'#ecba80');ctx.emissiveRect(xx-2,yy-1,1,3,'#d7fff1');}
@@ -509,7 +510,6 @@ export const ready=(async () => {
     else{const g=PRE_GATES[0];if(Math.abs(x-g.x)<54&&y>=g.y&&y<=g.y+85)return {type:'gate',x:g.x,y:g.y,name:'Zona 1'};if(Math.abs(x-WW/2)<60&&y>WH-42)return {type:'exit',x:WW/2,y:WH-15,name:'Aldea'};}return null;}
   function drawHubHighlight(){const h=hoveredHub();if(!h)return;const c='#ffd479';if(h.type==='npc'){
     if(h.n.id==='cofre'){ctx.strokeStyle=c;ctx.lineWidth=2;ctx.strokeRect(h.x-21,h.y-17,42,33);}
-    else{const art=NPC_ART[h.n.id],pal=NPC_COLORS[h.n.id];if(art){const outline=Object.fromEntries(Object.keys(pal).map(k=>[k,c]));for(const [dx,dy] of [[-2,0],[2,0],[0,-2],[0,2]])drawCharacterArt(art,outline,h.x+dx,h.y+dy);npcSprite(h.n,h.n.id==='herrero');}}
     label(h.name,h.x,h.y-47);
   }else if(h.type==='gate'){for(let j=0;j<7;j++){const half=j===0?18:j===1?27:j===2?34:39;rect(h.x-half-2,h.y+j*8,2,9,c);rect(h.x+half,h.y+j*8,2,9,c);}rect(h.x-39,h.y+64,78,2,c);label(h.name,h.x,h.y+85);}
   else{ctx.strokeStyle=c;ctx.lineWidth=2;ctx.strokeRect(h.x-32,h.y-14,64,28);label(h.name,h.x,h.y-22);}}
@@ -838,7 +838,7 @@ export const ready=(async () => {
     const rows=life+groups+general;
     const cells=[potions?'<div class="cell" data-a="pot" title="Poción de vida: cura 40">🧪 ×'+potions+'</div>':'<div class="cell empty" title="Consumibles">🧪</div>'];
     for(let i=0;i<BAG_MAX;i++)cells.push(tipCell(bag[i],'bag:'+i,''));
-    modal('Inventario','',[],navHead()+identityHeader()+'<div class="inventory-layout"><section class="inv-section equip-section"><h3>Equipamiento</h3><div class="inventory-portrait">'+portrait()+'</div><div class="equip-grid">'+doll+'</div><p class="equip-status" id="equip-status">'+(selectedEquipSlot?SLOT_N[selectedEquipSlot]+(equip[selectedEquipSlot]?' · '+escHtml(equip[selectedEquipSlot].name):' · Vacío'):'Seleccioná una ranura')+'</p></section><section class="inv-section"><h3>Mochila · '+bag.length+'/'+BAG_MAX+'</h3><div class="bag cleanbag">'+cells.join('')+'</div>'+(zone==='dungeon'?'<div class="drop-zone" id="drop-zone">Arrastrá aquí o fuera del inventario para tirar</div>':'')+'</section><section class="inv-section stats-section"><h3>Características</h3><div class="stats compact">'+rows+'</div></section></div>');
+    modal('Inventario','',[],navHead()+identityHeader()+'<div class="inventory-layout"><section class="inv-section equip-section"><h3>Equipamiento</h3><div class="equip-grid">'+doll+'</div><p class="equip-status" id="equip-status">'+(selectedEquipSlot?SLOT_N[selectedEquipSlot]+(equip[selectedEquipSlot]?' · '+escHtml(equip[selectedEquipSlot].name):' · Vacío'):'Seleccioná una ranura')+'</p></section><section class="inv-section"><h3>Mochila · '+bag.length+'/'+BAG_MAX+'</h3><div class="bag cleanbag">'+cells.join('')+'</div>'+(zone==='dungeon'?'<div class="drop-zone" id="drop-zone">Arrastrá aquí o fuera del inventario para tirar</div>':'')+'</section><section class="inv-section stats-section"><h3>Características</h3><div class="stats compact">'+rows+'</div></section></div>');
     bindTips();$('info').onclick=e=>{const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a;if(a.startsWith('nav:'))nav(a.split(':')[1]);else if(a.startsWith('eq:')){selectedEquipSlot=a.split(':')[1];if(equip[selectedEquipSlot])invAct(a);else invMenu();}else invAct(a);};
     bindDrop();const info=$('info');const showSlot=e=>{const t=e.target.closest('[data-slot]'),status=$('equip-status');if(t&&status){const k=t.dataset.slot;status.textContent=SLOT_N[k]+(equip[k]?' · '+equip[k].name:k==='mano2'&&WEAPONS[equip.arma.type].hands===2?' · Arma a dos manos':' · Vacío');}};info.onpointerover=showSlot;const prior=info.onfocusin;info.onfocusin=e=>{showSlot(e);prior(e);};
   }
@@ -1303,7 +1303,7 @@ export const ready=(async () => {
   window.addEventListener('keydown',e=>{
     const k=e.key.toLowerCase();
     if(k==='f8'){e.preventDefault();ctx.toggleLighting();savePrefs();return;}if(k==='f9'){e.preventDefault();ctx.toggleStats();return;}if(k==='f7'){e.preventDefault();ctx.toggleBloom();savePrefs();return;}
-    if(!$('account-screen').hidden)return;if(k==='escape'&&menu){e.preventDefault();e.stopPropagation();press(k,e.repeat);return;}if(e.target?.closest?.('input,textarea,form'))return;
+    if(!$('account-screen').hidden)return;if(k==='escape'&&menu){e.preventDefault();e.stopPropagation();if(!e.repeat)press(k,false);return;}if(e.target?.closest?.('input,textarea,form'))return;
     if(menu==='inv'){if(['tab','i','escape','k','u'].includes(k)){e.preventDefault();press(k,e.repeat);}return;}
     if(e.target?.closest?.('button')&&k!=='escape'&&!(labMode&&k==='t'))return;
     if(['tab',' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();
@@ -1460,7 +1460,7 @@ export const ready=(async () => {
   // --- Mundo cooperativo temporal, autoridad del anfitrión (no modifica guardados).
   let coopMode=false,coopHost=false,coopBackup=null,coopBusy=false,coopSession='',coopParty='',coopWorldKey='',coopRoomSerial=0,coopEnemySerial=0,coopSeq=0,coopEvents=[],coopAcks={},coopAwards=[],coopReceived=new Set(),coopPeers=[],coopLastOk=0,coopLastHost=0,coopXpTotal=0,coopXpApplied=0,coopRenderDt=1/60,coopRtt=0,coopEnemyVisual=new Map();
   const coopKey=()=>coopSession+':'+coopRoomSerial;
-  const coopPose=()=>({session:coopSession,zone,key:coopHost?coopKey():coopWorldKey,x:Math.round(player.x),y:Math.round(player.y),faceX:player.faceX,faceY:player.faceY,weapon:wpn,shield:!!equip.mano2,moving:!!(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),attack:!!attackAnim,free:BAG_MAX-bag.length,events:coopHost?[]:coopEvents});
+  const coopPose=()=>({session:coopSession,alias:characterName,zone,key:coopHost?coopKey():coopWorldKey,x:Math.round(player.x),y:Math.round(player.y),faceX:player.faceX,faceY:player.faceY,weapon:wpn,shield:!!equip.mano2,moving:!!(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),attack:!!attackAnim,free:BAG_MAX-bag.length,events:coopHost?[]:coopEvents});
   function coopSnapshot(){return {session:coopSession,key:coopKey(),zone,room,cx,cy,map:zone==='dungeon'?map.map(row=>row.map(r=>r?{x:r.x,y:r.y,type:r.type,state:r.state,seen:r.seen,cleared:r.cleared,n:r.n,wave:r.wave,waves:r.waves,rewarded:r.rewarded,loot:r.x===cx&&r.y===cy?r.loot:[]}:null)):null,enemies:zone==='dungeon'?enemies:[],xp:runXp,completedXp:coopXpTotal,acks:coopAcks,awards:coopAwards};}
   function validPeer(p){return p&&['aldea','pre','dungeon'].includes(p.zone)&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1500&&p.y>=0&&p.y<=900&&Number.isFinite(p.faceX)&&Number.isFinite(p.faceY)&&typeof p.session==='string'&&p.session.length<100;}
   async function startCoop(host){
@@ -1516,7 +1516,7 @@ export const ready=(async () => {
   }
   function drawCoopPeers(){
     if(!coopMode)return;let n=0;
-    for(const peer of coopPeers){const p=peer.pose;n++;if(p.zone!==zone||(zone==='dungeon'&&p.key!==(coopHost?coopKey():coopWorldKey)))continue;const alpha=1-Math.exp(-coopRenderDt*16);peer.rx+=(p.x-peer.rx)*alpha;peer.ry+=(p.y-peer.ry)*alpha;const x=peer.rx,y=peer.ry,a=Math.atan2(p.faceY,p.faceX);heroSprite(x,y,p);if(Object.hasOwn(WEAPONS,p.weapon)){if(p.weapon==='arco')worldSprite(p.weapon,x+Math.cos(a)*9,y-7+Math.sin(a)*9,a+Math.PI/4,1,10,12);else heldRig(p.weapon,x,y,a,8);}if(p.shield)worldSprite('mano2',x+Math.sin(a)*14,y-Math.cos(a)*14,0,.8);if(p.attack)rect(x+Math.cos(a)*23,y+Math.sin(a)*23,4,4,'#e7bd72');label(peer.host?'Anfitrión':'Compañero '+n,x,y-28);}
+    for(const peer of coopPeers){const p=peer.pose;n++;if(p.zone!==zone||(zone==='dungeon'&&p.key!==(coopHost?coopKey():coopWorldKey)))continue;const alpha=1-Math.exp(-coopRenderDt*16);peer.rx+=(p.x-peer.rx)*alpha;peer.ry+=(p.y-peer.ry)*alpha;const x=peer.rx,y=peer.ry,a=Math.atan2(p.faceY,p.faceX);heroSprite(x,y,p);if(Object.hasOwn(WEAPONS,p.weapon)){if(p.weapon==='arco')worldSprite(p.weapon,x+Math.cos(a)*9,y-7+Math.sin(a)*9,a+Math.PI/4,1,10,12);else heldRig(p.weapon,x,y,a,8);}if(p.shield)worldSprite('mano2',x+Math.sin(a)*14,y-Math.cos(a)*14,0,.8);if(p.attack)rect(x+Math.cos(a)*23,y+Math.sin(a)*23,4,4,'#e7bd72');label(typeof p.alias==='string'&&/^[\p{L}\p{N} _-]{2,24}$/u.test(p.alias)?p.alias:peer.host?'Anfitrión':'Compañero '+n,x,y-42);}
   }
   setInterval(syncCoop,120);
   // --- Laboratorio aislado: nunca utiliza ni escribe partidas guardadas.
