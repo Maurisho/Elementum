@@ -1,0 +1,12 @@
+# Elementum 0.20 — port experimental Three.js
+
+Esta rama conserva la simulación 0.19 y cambia **todo el render del juego** a Three.js r186.1 / WebGL 2. La cámara ortográfica usa las coordenadas top-down existentes. No hay un Canvas 2D pintado encima de una textura: rectángulos, polígonos, sprites y HUD son triángulos coloreados en un BufferGeometry dinámico; el texto usa un atlas SVG rasterizado en una textura. Se conserva la interfaz HTML/CSS (inventario, cuenta, NPC), necesaria en la aplicación web. Los efectos de luz elemental son un shader de pantalla aplicado solo al mundo; F8 conmuta iluminación, F9 muestra FPS y draw calls.
+
+## Probar
+Con Node.js instalado, desde la raíz del repo en esta rama: `npm run dev`, abrir http://127.0.0.1:8000. El JS de ejecución ya está incluido en dist; no hace falta npm install para este servidor. Three.js y Supabase se cargan desde CDN, por lo que se requiere conexión. Alternativamente usar `python -m http.server 8000`. No abrir index.html con file://. WebGL 2 y aceleración gráfica son necesarios.
+
+## Desarrollo
+`npm install` y `npm run build` para regenerar dist desde src. TypeScript está en modo de migración (noCheck); todavía no se ha completado el tipado estricto de la lógica. `npm test` comprueba la geometría y los invariantes básicos del renderer sin abrir una GPU. Los skills están en .agents/skills. Las reglas de juego, la red y los guardados siguen siendo los de 0.19, sin migración de base de datos. El tester privado sigue en su rama original.
+
+## Límites
+Esta es una migración del render, no una reconstrucción de los mapas o personajes como modelos 3D. No se ha medido el rendimiento en un navegador real ni validado la red multijugador. No publicar como sustituto de main hasta probarlo. Los cambios de gráficos futuros pueden sustituir el lote de geometría por sprites/meshes 3D nativos, manteniendo las coordenadas del mundo.

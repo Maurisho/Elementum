@@ -1,0 +1,17 @@
+{
+  "name": "elementum-three",
+  "version": "0.20.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "node scripts/serve.mjs",
+    "test": "node --test tests/render.test.mjs"
+  },
+  "dependencies": {
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3"
+  }
+}
