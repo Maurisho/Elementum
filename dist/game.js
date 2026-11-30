@@ -436,11 +436,6 @@ export const ready=(async () => {
       '....kqqqqqqqk........','....kqqgggqqk........','...kqqqqgqqqqk.......','...kqqqkgkqqqk.......','...kqqqkgkqqqk.......','..kkgggkgkgggkk......','..kDDkkkkkDDkk.......','..kkkk...kkkk........'
     ]
   };
-  const NPC_COLORS={
-    herrero:{...HERO_COL,h:'#6b5b69',a:'#b5a2a3',w:'#e2c9b9',D:'#947164',d:'#4d3344',B:'#49617b',b:'#28364c',M:'#70484c',n:'#ad7960',m:'#4e303a',p:'#dba17d',t:'#a36562'},
-    tienda:{...HERO_COL,q:'#247e83',c:'#6ce3c6',g:'#e8ba6a',B:'#427c94',b:'#23516a',R:'#ad3973',M:'#65475b',O:'#9f637d',o:'#70415e',h:'#59435f',a:'#977286'},
-    elementalista:{...HERO_COL,q:'#7352a4',g:'#ddbd83',B:'#4b467e',D:'#58405e',c:'#62e5f4',M:'#433263',p:'#ddbaa7',t:'#966b80'}
-  };
   function npcSprite(n,working=false){
     const x=Math.round(n.x),y=Math.round(n.y),art=NPC_ART[n.id]||NPC_ART.tienda,pal=NPC_COLORS[n.id]||NPC_COLORS.tienda,bob=Math.round(Math.sin(elapsed*2.4+n.x*.03)*.65);
     ctx.save();ctx.globalAlpha=.55;ctx.fillStyle='#11182c';ctx.beginPath();ctx.ellipse(x,y+12,20,6,0,0,Math.PI*2);ctx.fill();ctx.restore();
@@ -881,6 +876,11 @@ export const ready=(async () => {
   }
   // Original low-resolution character art based on the supplied adventurer reference.
   const HERO_COL={k:'#21192e',h:'#77799f',a:'#b0b6d7',w:'#e7e8f7',s:'#505375',p:'#f4b39a',t:'#b96e75',e:'#20182b',i:'#fff0df',r:'#981f40',R:'#d63b50',v:'#60172f',b:'#1e3557',B:'#365c83',c:'#42d9d3',g:'#f9c16e',d:'#372637',D:'#79536a',o:'#bb562c',O:'#e48436',m:'#563749',M:'#895a48',n:'#ba8659',N:'#e3ae73',q:'#8655b4'};
+  const NPC_COLORS={
+    herrero:{...HERO_COL,h:'#6b5b69',a:'#b5a2a3',w:'#e2c9b9',D:'#947164',d:'#4d3344',B:'#49617b',b:'#28364c',M:'#70484c',n:'#ad7960',m:'#4e303a',p:'#dba17d',t:'#a36562'},
+    tienda:{...HERO_COL,q:'#247e83',c:'#6ce3c6',g:'#e8ba6a',B:'#427c94',b:'#23516a',R:'#ad3973',M:'#65475b',O:'#9f637d',o:'#70415e',h:'#59435f',a:'#977286'},
+    elementalista:{...HERO_COL,q:'#7352a4',g:'#ddbd83',B:'#4b467e',D:'#58405e',c:'#62e5f4',M:'#433263',p:'#ddbaa7',t:'#966b80'}
+  };
   const HERO_FRONT=[
     '..........k.............',
     '......k..khk..k.........',
