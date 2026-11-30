@@ -12,3 +12,6 @@ Con Node.js instalado, desde la raíz del repo en esta rama: `npm run dev`, abri
 
 ## Límites
 Esta es una migración del render, no una reconstrucción de los mapas o personajes como modelos 3D. No se ha medido el rendimiento en un navegador real ni validado la red multijugador. No publicar como sustituto de main hasta probarlo. Los cambios de gráficos futuros pueden sustituir el lote de geometría por sprites/meshes 3D nativos, manteniendo las coordenadas del mundo.
+
+## 0.21 Neon Arcana — prueba artística
+Cámara y lógica intactas. Nuevo héroe pixel art, bufanda animada, armas y criaturas recoloreadas, mazmorra violeta, runas, cristales, antorchas y luces de hechizos intensificadas. F8 alterna luces, F9 estadísticas. La aldea y el diseño de UI quedan para siguientes fases.
