@@ -1,4 +1,4 @@
-// @ts-nocheck — compatibility layer: incremental typing, not a completed strict migration.
+// @ts-nocheck — incremental TypeScript migration.
 // Elementum GPU renderer. Original artwork is emitted as geometry, not a CanvasTexture.
 // Three.js r186.1, orthographic scene, one streamed triangle batch and an SVG glyph atlas.
 import * as THREE from 'three';
@@ -29,10 +29,8 @@ async function createGlyphAtlas(){
   const texture=new THREE.Texture(image);texture.flipY=false;texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestFilter;texture.generateMipmaps=false;texture.needsUpdate=true;
   return {texture,map};
 }
-type PixelColor = [number, number, number, number];
-type PixelPoint = [number, number];
 export class ThreePixelRenderer{
-  constructor(canvas: HTMLCanvasElement,atlas: {texture: THREE.Texture; map: Map<string, {x:number;y:number;advance:number}>}){
+  constructor(canvas,atlas){
     this.canvas=canvas;this.width=canvas.width;this.height=canvas.height;this.atlas=atlas;
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(1);this.renderer.setSize(this.width,this.height,false);this.renderer.setClearColor(0x171d20,1);
@@ -49,9 +47,18 @@ export class ThreePixelRenderer{
         uniform sampler2D atlas; uniform float ambient; uniform vec4 lightData[8]; uniform vec3 lightColors[8];
         varying vec4 vColor; varying vec2 vUV; varying vec2 vScreen; varying float vWorld;
         void main(){
+          // Mode 3 is a native procedural GPU halo. Mode 2 is emissive pixel geometry.
+          if(vWorld>2.5){
+            vec2 p=(floor(vUV*40.0)+0.5)/40.0*2.0-1.0;
+            float d=length(p);
+            float a=pow(max(0.0,1.0-d),2.1)*vColor.a;
+            if(a<0.003)discard;
+            gl_FragColor=vec4(vColor.rgb,a);
+            return;
+          }
           float alpha=texture2D(atlas,vUV).a*vColor.a;if(alpha<0.003)discard;
           vec3 color=vColor.rgb;
-          if(vWorld>.5){vec3 light=vec3(ambient);for(int i=0;i<8;i++){vec4 l=lightData[i];float f=max(0.,1.-length(vScreen-l.xy)/max(1.,l.z));light+=lightColors[i]*f*f*l.w;}color=clamp(color*light,0.,1.);}
+          if(vWorld>.5&&vWorld<1.5){vec3 light=vec3(ambient);for(int i=0;i<8;i++){vec4 l=lightData[i];float f=max(0.,1.-length(vScreen-l.xy)/max(1.,l.z));light+=lightColors[i]*f*f*l.w;}color=clamp(color*light,0.,1.);}
           gl_FragColor=vec4(color,alpha);
         }
       `});
@@ -81,11 +88,13 @@ export class ThreePixelRenderer{
   scale(x,y){const m=this.matrix;m[0]*=x;m[1]*=x;m[2]*=y;m[3]*=y;}
   rotate(t){const [a,b,c,d,e,f]=this.matrix,co=Math.cos(t),si=Math.sin(t);this.matrix=[a*co+c*si,b*co+d*si,c*co-a*si,d*co-b*si,e,f];}
   point(x,y){const m=this.matrix;return [m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];}
-  vertex(x:number,y:number,c:PixelColor,u=4/ATLAS_W,v=4/ATLAS_H){if(this.count>=this.capacity)this.allocate(this.capacity*2);const i=this.count++,p=i*3,q=i*4,t=i*2;this.positions[p]=x;this.positions[p+1]=-y;this.positions[p+2]=0;this.colors[q]=c[0];this.colors[q+1]=c[1];this.colors[q+2]=c[2];this.colors[q+3]=c[3]*clamp(this.globalAlpha,0,1);this.uvs[t]=u;this.uvs[t+1]=v;this.worlds[i]=this.world;}
-  tri(a:PixelPoint,b:PixelPoint,c:PixelPoint,col:PixelColor){this.vertex(...a,col);this.vertex(...b,col);this.vertex(...c,col);}
+  vertex(x,y,c,u=4/ATLAS_W,v=4/ATLAS_H){if(this.count>=this.capacity)this.allocate(this.capacity*2);const i=this.count++,p=i*3,q=i*4,t=i*2;this.positions[p]=x;this.positions[p+1]=-y;this.positions[p+2]=0;this.colors[q]=c[0];this.colors[q+1]=c[1];this.colors[q+2]=c[2];this.colors[q+3]=c[3]*clamp(this.globalAlpha,0,1);this.uvs[t]=u;this.uvs[t+1]=v;this.worlds[i]=this.world;}
+  tri(a,b,c,col){this.vertex(...a,col);this.vertex(...b,col);this.vertex(...c,col);}
   quad(a,b,c,d,col,uv=null){if(!uv){this.tri(a,b,c,col);this.tri(a,c,d,col);return;}const [u,v,U,V]=uv;this.vertex(...a,col,u,v);this.vertex(...b,col,U,v);this.vertex(...c,col,U,V);this.vertex(...a,col,u,v);this.vertex(...c,col,U,V);this.vertex(...d,col,u,V);}
   rectColor(x,y,w,h,col,uv=null){if(![x,y,w,h].every(Number.isFinite)||!w||!h)return;const m=this.matrix,a=m[0]*x+m[2]*y+m[4],b=m[1]*x+m[3]*y+m[5],dx=m[0]*w,dy=m[1]*w,ex=m[2]*h,ey=m[3]*h;this.quad([a,b],[a+dx,b+dy],[a+dx+ex,b+dy+ey],[a+ex,b+ey],col,uv);}
   fillRect(x,y,w,h){this.rectColor(x,y,w,h,rgba(this.fillStyle));}
+  emissiveRect(x,y,w,h,color){const old=this.world;this.world=2;try{this.rectColor(Math.round(x),Math.round(y),w,h,rgba(color));}finally{this.world=old;}}
+  glow(x,y,r,color,strength=.5){if(!this.lighting||!Number.isFinite(r)||r<=0)return;const old=this.world,alpha=this.globalAlpha;this.world=3;this.globalAlpha=clamp(strength,0,1)*alpha;try{this.rectColor(x-r,y-r,2*r,2*r,rgba(color),[0,0,1,1]);}finally{this.world=old;this.globalAlpha=alpha;}}
   strokeRect(x,y,w,h){const l=this.lineWidth,c=rgba(this.strokeStyle);this.rectColor(x-l/2,y-l/2,w+l,l,c);this.rectColor(x-l/2,y+h-l/2,w+l,l,c);this.rectColor(x-l/2,y+l/2,l,h-l,c);this.rectColor(x+w-l/2,y+l/2,l,h-l,c);}
   beginPath(){this.paths=[];this.current=null;}
   moveTo(x,y){this.current={points:[this.point(x,y)],closed:false};this.paths.push(this.current);}
@@ -105,4 +114,4 @@ export class ThreePixelRenderer{
   fillText(value,x,y){const {size,bold}=this.fontInfo(),s=size/FONT,c=rgba(this.fillStyle),str=String(value),width=this.measureText(str).width;if(this.textAlign==='center')x-=width/2;else if(this.textAlign==='right'||this.textAlign==='end')x-=width;for(const ch of str){const g=this.glyph(ch,bold);if(!g)continue;if(ch!==' ')this.rectColor(x-3*s,y-29*s,CELL_W*s,CELL_H*s,c,[g.x/ATLAS_W,g.y/ATLAS_H,(g.x+CELL_W)/ATLAS_W,(g.y+CELL_H)/ATLAS_H]);x+=g.advance*s;}}
   dispose(){this.geometry.dispose();this.material.dispose();this.atlas.texture.dispose();this.renderer.dispose();this.stats.remove();}
 }
-export async function createRenderer(canvas: HTMLCanvasElement){const atlas=await createGlyphAtlas();try{return new ThreePixelRenderer(canvas,atlas);}catch(e){atlas.texture.dispose();throw e;}}
+export async function createRenderer(canvas){const atlas=await createGlyphAtlas();try{return new ThreePixelRenderer(canvas,atlas);}catch(e){atlas.texture.dispose();throw e;}}

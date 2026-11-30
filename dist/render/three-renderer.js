@@ -46,9 +46,18 @@ export class ThreePixelRenderer{
         uniform sampler2D atlas; uniform float ambient; uniform vec4 lightData[8]; uniform vec3 lightColors[8];
         varying vec4 vColor; varying vec2 vUV; varying vec2 vScreen; varying float vWorld;
         void main(){
+          // Mode 3 is a native procedural GPU halo. Mode 2 is emissive pixel geometry.
+          if(vWorld>2.5){
+            vec2 p=(floor(vUV*40.0)+0.5)/40.0*2.0-1.0;
+            float d=length(p);
+            float a=pow(max(0.0,1.0-d),2.1)*vColor.a;
+            if(a<0.003)discard;
+            gl_FragColor=vec4(vColor.rgb,a);
+            return;
+          }
           float alpha=texture2D(atlas,vUV).a*vColor.a;if(alpha<0.003)discard;
           vec3 color=vColor.rgb;
-          if(vWorld>.5){vec3 light=vec3(ambient);for(int i=0;i<8;i++){vec4 l=lightData[i];float f=max(0.,1.-length(vScreen-l.xy)/max(1.,l.z));light+=lightColors[i]*f*f*l.w;}color=clamp(color*light,0.,1.);}
+          if(vWorld>.5&&vWorld<1.5){vec3 light=vec3(ambient);for(int i=0;i<8;i++){vec4 l=lightData[i];float f=max(0.,1.-length(vScreen-l.xy)/max(1.,l.z));light+=lightColors[i]*f*f*l.w;}color=clamp(color*light,0.,1.);}
           gl_FragColor=vec4(color,alpha);
         }
       `});
@@ -83,6 +92,8 @@ export class ThreePixelRenderer{
   quad(a,b,c,d,col,uv=null){if(!uv){this.tri(a,b,c,col);this.tri(a,c,d,col);return;}const [u,v,U,V]=uv;this.vertex(...a,col,u,v);this.vertex(...b,col,U,v);this.vertex(...c,col,U,V);this.vertex(...a,col,u,v);this.vertex(...c,col,U,V);this.vertex(...d,col,u,V);}
   rectColor(x,y,w,h,col,uv=null){if(![x,y,w,h].every(Number.isFinite)||!w||!h)return;const m=this.matrix,a=m[0]*x+m[2]*y+m[4],b=m[1]*x+m[3]*y+m[5],dx=m[0]*w,dy=m[1]*w,ex=m[2]*h,ey=m[3]*h;this.quad([a,b],[a+dx,b+dy],[a+dx+ex,b+dy+ey],[a+ex,b+ey],col,uv);}
   fillRect(x,y,w,h){this.rectColor(x,y,w,h,rgba(this.fillStyle));}
+  emissiveRect(x,y,w,h,color){const old=this.world;this.world=2;try{this.rectColor(Math.round(x),Math.round(y),w,h,rgba(color));}finally{this.world=old;}}
+  glow(x,y,r,color,strength=.5){if(!this.lighting||!Number.isFinite(r)||r<=0)return;const old=this.world,alpha=this.globalAlpha;this.world=3;this.globalAlpha=clamp(strength,0,1)*alpha;try{this.rectColor(x-r,y-r,2*r,2*r,rgba(color),[0,0,1,1]);}finally{this.world=old;this.globalAlpha=alpha;}}
   strokeRect(x,y,w,h){const l=this.lineWidth,c=rgba(this.strokeStyle);this.rectColor(x-l/2,y-l/2,w+l,l,c);this.rectColor(x-l/2,y+h-l/2,w+l,l,c);this.rectColor(x-l/2,y+l/2,l,h-l,c);this.rectColor(x+w-l/2,y+l/2,l,h-l,c);}
   beginPath(){this.paths=[];this.current=null;}
   moveTo(x,y){this.current={points:[this.point(x,y)],closed:false};this.paths.push(this.current);}
