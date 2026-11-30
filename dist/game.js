@@ -1,5 +1,6 @@
 // @ts-nocheck — original simulation migrated incrementally.
 import { createRenderer } from './render/three-renderer.js';
+import { generateTerrain, clearAt, jumpTarget, drawTerrain } from './room-terrain.js';
 import { drawHeroSprite } from './hero-sprites.js';
 export const ready = (async () => {
     const canvas = document.getElementById('game'), ctx = await createRenderer(canvas);
@@ -132,7 +133,7 @@ export const ready = (async () => {
             do {
                 x = 80 + Math.random() * (W - 160);
                 y = 100 + Math.random() * (H - 200);
-            } while (Math.hypot(x - player.x, y - player.y) < 200);
+            } while (Math.hypot(x - player.x, y - player.y) < 200 || !floorClear(x, y, 24));
             const hp = Math.round((30 + room * 6) * (elite ? 1.8 : 1));
             enemies.push({ netId: coopMode ? coopSession + ':' + coopRoomSerial + ':' + (++coopEnemySerial) : null, x, y, r: (elite ? 22 : 16) + Math.random() * 3, hp, maxHp: hp, speed: 55 + Math.random() * 20 + room * 2 + (elite ? 12 : 0), phase: Math.random() * 6, burn: 0, slow: 0, elite });
         }
@@ -240,6 +241,7 @@ export const ready = (async () => {
                 hit(e, a.dmg * (c ? 1.5 : 1), c, a.element, a.ang, a.weapon);
             }
         }
+        hitProps(player.x, player.y, a.ang, a.reach, a.arc);
         shake = a.weapon === 'martillo' ? 4 : 2;
         killCheck();
     }
@@ -344,7 +346,7 @@ export const ready = (async () => {
     function displaceEnemy(e, x, y, amount) { const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy); if (d < .01)
         return; const m = amount < 0 ? Math.max(amount, -d) : amount; e.x = clamp(e.x + dx / d * m, 70, W - 70); e.y = clamp(e.y + dy / d * m, 85, H - 65); if (e.dummy)
         e.returnAt = elapsed + 1.1; }
-    function areaSpell(a, x, y, damage = spellDamage(a)) { ctx.impacts.emit(x, y, Math.atan2(y - player.y, x - player.x), { element: a.element }); spellPulse(x, y, a.radius, ELEMS[a.element].c, a.id || a.kind, a.rank); for (const e of enemies)
+    function areaSpell(a, x, y, damage = spellDamage(a)) { hitProps(x, y, 0, a.radius, Math.PI * 2); ctx.impacts.emit(x, y, Math.atan2(y - player.y, x - player.x), { element: a.element }); spellPulse(x, y, a.radius, ELEMS[a.element].c, a.id || a.kind, a.rank); for (const e of enemies)
         if (Math.hypot(e.x - x, e.y - y) <= a.radius + e.r)
             spellEffect(e, a, x, y, damage); }
     function addSpellZone(a, x, y, kind = a.kind, duration = a.duration, damage = spellDamage(a)) { const ticks = Math.max(1, Math.ceil(duration / Math.max(.05, a.tick))); spellZones.push({ a: { ...a }, x, y, kind, life: duration, max: duration, interval: duration / ticks, next: 0, ticks, damage: damage / ticks, heal: a.heal * spellScale(a) / ticks, dirX: player.faceX, dirY: player.faceY }); }
@@ -392,6 +394,7 @@ export const ready = (async () => {
                 addSpellZone({ ...a, burn: 0, heal: 0 }, x, y, 'ground', a.field, a.fieldDamage * spellScale(a));
         }
         else if (a.kind === 'cone' || a.kind === 'line' || a.kind === 'dash') {
+            hitProps(x, y, ang, a.range, a.arc, a.kind === 'cone' ? 0 : a.radius);
             for (const e of enemies) {
                 const vx = e.x - x, vy = e.y - y, d = Math.hypot(vx, vy), diff = Math.abs(Math.atan2(Math.sin(Math.atan2(vy, vx) - ang), Math.cos(Math.atan2(vy, vx) - ang)));
                 if (a.kind === 'cone' ? d <= a.range + e.r && diff <= a.arc / 2 : lineHit(e, x, y, dx, dy, a.range, a.radius))
@@ -454,8 +457,7 @@ export const ready = (async () => {
         m.t = Math.min(m.duration, m.t + dt);
         const q = m.t / m.duration, col = ELEMS[a.element].c;
         if (a.kind === 'leap') {
-            player.x = m.x + (m.tx - m.x) * q;
-            player.y = m.y + (m.ty - m.y) * q;
+            moveP(m.x + (m.tx - m.x) * q - player.x, m.y + (m.ty - m.y) * q - player.y);
             if (q >= 1 && !m.resolved) {
                 m.resolved = true;
                 areaSpell({ ...a, burn: 0 }, player.x, player.y);
@@ -465,6 +467,7 @@ export const ready = (async () => {
             }
         }
         else if (a.id === 'fire_spin') {
+            hitProps(m.x, m.y, m.ang - Math.PI + q * Math.PI * 2, a.radius, .5);
             const from = m.ang - Math.PI + old * Math.PI * 2, to = m.ang - Math.PI + q * Math.PI * 2;
             for (const e of enemies) {
                 if (m.hit.has(e.netId || e) || e.hp <= 0 || Math.hypot(e.x - m.x, e.y - m.y) > a.radius + e.r)
@@ -490,6 +493,7 @@ export const ready = (async () => {
                 shake = 4;
             }
             else {
+                hitProps(m.x, m.y, m.ang, a.range, a.arc, a.kind === 'cone' ? 0 : a.radius);
                 const dx = Math.cos(m.ang), dy = Math.sin(m.ang);
                 for (const e of enemies) {
                     const vx = e.x - m.x, vy = e.y - m.y, d = Math.hypot(vx, vy), diff = Math.abs(Math.atan2(Math.sin(Math.atan2(vy, vx) - m.ang), Math.cos(Math.atan2(vy, vx) - m.ang)));
@@ -538,6 +542,7 @@ export const ready = (async () => {
                     }
                 }
                 else {
+                    hitProps(z.x, z.y, 0, a.radius, Math.PI * 2);
                     for (const e of enemies)
                         if (Math.hypot(e.x - z.x, e.y - z.y) <= a.radius + e.r)
                             spellEffect(e, a, z.x, z.y, z.damage);
@@ -865,9 +870,57 @@ export const ready = (async () => {
     function transition(cb, speed = 2.5) { if (fade.dir)
         return; cancelAttack(); fade.dir = 1; fade.cb = cb; fade.speed = speed; }
     // Movimiento con límites según la zona (y edificios sólidos en la Aldea).
+    const terrainCache = new WeakMap();
+    function terrain() {
+        if (zone !== 'dungeon' || !map?.[cy]?.[cx])
+            return null;
+        const rr = curRoom();
+        if (!terrainCache.has(rr))
+            terrainCache.set(rr, generateTerrain(rr.seed ?? (room * 179 + cx * 31 + cy), rr.type === 'start'));
+        return terrainCache.get(rr);
+    }
+    function floorClear(x, y, r = 10) { const layout = terrain(); return !layout || clearAt(layout, x, y, r); }
+    function breakProps(test, angle) {
+        const layout = terrain();
+        if (!layout)
+            return;
+        const rr = curRoom();
+        for (const prop of layout.props) {
+            const bit = 1 << prop.id;
+            if ((rr.broken & bit) || !test(prop))
+                continue;
+            if (coopMode && !coopHost) {
+                if (!coopEvents.some(e => e.kind === 'prop' && e.id === prop.id && e.key === coopWorldKey) && coopEvents.length < 24)
+                    coopEvents.push({ seq: ++coopSeq, key: coopWorldKey, kind: 'prop', id: prop.id });
+                else
+                    continue;
+            }
+            rr.broken = (rr.broken || 0) | bit;
+            const organic = prop.kind === 'flowers' || prop.kind === 'shrub';
+            ctx.impacts.emit(prop.x, prop.y, angle, { element: organic ? 'tierra' : null, gradient: organic ? ['#ecffd2', '#edacd7', '#87c592', '#476b62'] : ['#ffe7bd', '#c7a576', '#9c7465', '#584957'] });
+            sfx('hit');
+            shake = Math.max(shake, 2);
+            if ((!coopMode || coopHost) && Math.random() < .14)
+                loot.push({ x: prop.x, y: prop.y, item: randomScroll() });
+        }
+    }
+    function hitProps(x, y, angle, range, arc, width = 0) {
+        breakProps(p => {
+            const dx = p.x - x, dy = p.y - y, along = dx * Math.cos(angle) + dy * Math.sin(angle);
+            if (width)
+                return along >= -8 && along <= range + 8 && Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle)) <= width + 8;
+            return Math.hypot(dx, dy) <= range + 8 && (arc >= Math.PI * 2 - .1 || Math.cos(Math.atan2(dy, dx) - angle) >= Math.cos(arc / 2));
+        }, angle);
+    }
     function moveP(dx, dy) {
+        const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 12);
+        if (steps > 1) {
+            for (let i = 0; i < steps; i++)
+                moveP(dx / steps, dy / steps);
+            return;
+        }
         const B = zone === 'dungeon' ? [70, W - 70, 85, H - 65] : [30, WW - 30, 70, WH - 30];
-        const ox = player.x, oy = player.y, blocked = (xx, yy) => zone !== 'dungeon' && (HUBS[zone].bld.some(([x, y, w, h]) => xx > x - 10 && xx < x + w + 10 && yy > y - 10 && yy < y + h + 10) || (zone === 'pre' && PRE_GATES.some(g => Math.abs(xx - g.x) < 62 && yy > g.y - 8 && yy < g.y + 58)));
+        const ox = player.x, oy = player.y, blocked = (xx, yy) => zone === 'dungeon' ? !floorClear(xx, yy) : (HUBS[zone].bld.some(([x, y, w, h]) => xx > x - 10 && xx < x + w + 10 && yy > y - 10 && yy < y + h + 10) || (zone === 'pre' && PRE_GATES.some(g => Math.abs(xx - g.x) < 62 && yy > g.y - 8 && yy < g.y + 58)));
         const nx = clamp(ox + dx, B[0], B[1]), ny = clamp(oy + dy, B[2], B[3]);
         if (!blocked(nx, oy))
             player.x = nx;
@@ -1673,7 +1726,7 @@ export const ready = (async () => {
     const doors = () => Object.fromEntries(Object.entries(DIRS).map(([k, [dx, dy]]) => [k, !!roomAt(cx + dx, cy + dy)]));
     function generateFloor(floor) {
         const size = 9, grid = Array.from({ length: size }, () => Array(size).fill(null)), placed = [];
-        const add = (x, y, type) => { const r = { x, y, type, state: type === 'start' ? 'completada' : 'no_visitada', seen: false, cleared: type === 'start', n: 2 + floor + (Math.random() * 2 | 0), wave: 0, waves: floor >= 3 ? 2 : 1, loot: [], rewarded: false }; grid[y][x] = r; placed.push(r); return r; };
+        const add = (x, y, type) => { const r = { x, y, type, seed: Math.random() * 0xffffffff >>> 0, broken: 0, state: type === 'start' ? 'completada' : 'no_visitada', seen: false, cleared: type === 'start', n: 2 + floor + (Math.random() * 2 | 0), wave: 0, waves: floor >= 3 ? 2 : 1, loot: [], rewarded: false }; grid[y][x] = r; placed.push(r); return r; };
         add(4, 4, 'start');
         const target = 6 + Math.min(4, floor - 1);
         while (placed.length < target) {
@@ -2504,13 +2557,24 @@ export const ready = (async () => {
         }
         else if (player.roll) {
             const r = player.roll;
+            if (!r.t && zone === 'dungeon') {
+                const layout = terrain();
+                if (layout)
+                    r.jump = jumpTarget(layout, player.x, player.y, r.x, r.y);
+            }
             const step = Math.min(dt, ROLL_T - r.t);
             const dist = sp * (rollIntegral(r.t + step) - rollIntegral(r.t));
             const previous = r.t;
             r.t += step;
-            if (previous < ROLL_T * .62 && r.t >= ROLL_T * .62)
-                ctx.impacts.emit(player.x, player.y + 9, Math.atan2(-r.y, -r.x), { gradient: ['#dbceb6', '#ab9787', '#746961', '#483e42'] });
-            moveP(r.x * dist, r.y * dist);
+            if (previous < ROLL_T * (r.jump ? 1 : .62) && r.t >= ROLL_T * (r.jump ? 1 : .62))
+                ctx.impacts.emit(r.jump?.tx ?? player.x, (r.jump?.ty ?? player.y) + 9, Math.atan2(-r.y, -r.x), { gradient: ['#dbceb6', '#ab9787', '#746961', '#483e42'] });
+            if (r.jump) {
+                const q = r.t / ROLL_T;
+                player.x = r.jump.x + (r.jump.tx - r.jump.x) * q;
+                player.y = r.jump.y + (r.jump.ty - r.jump.y) * q;
+            }
+            else
+                moveP(r.x * dist, r.y * dist);
             if (r.t >= ROLL_T)
                 player.roll = null;
         }
@@ -2585,8 +2649,11 @@ export const ready = (async () => {
                     }
                 const dx = target.x - e.x, dy = target.y - e.y, d = Math.hypot(dx, dy) || 1, sp2 = e.speed * (e.stun > 0 ? 0 : e.slow > 0 ? 1 - clamp(e.slowFactor || .5, 0, .95) : 1);
                 if (d > player.r + e.r + 3) {
-                    e.x += dx / d * sp2 * dt;
-                    e.y += dy / d * sp2 * dt;
+                    const nx = e.x + dx / d * sp2 * dt, ny = e.y + dy / d * sp2 * dt;
+                    if (floorClear(nx, e.y))
+                        e.x = nx;
+                    if (floorClear(e.x, ny))
+                        e.y = ny;
                 }
             }
             const d = Math.hypot(player.x - e.x, player.y - e.y);
@@ -2626,6 +2693,7 @@ export const ready = (async () => {
             p.x += p.vx * dt;
             p.y += p.vy * dt;
             p.life -= dt;
+            hitProps(ox, oy, Math.atan2(p.vy, p.vx), Math.hypot(p.x - ox, p.y - oy), 0, 4);
             if (p.spell === 'fire_arrow') {
                 for (let j = 0; j < 2; j++)
                     spellTrails.push({ x: ox + (p.x - ox) * j / 2, y: oy + (p.y - oy) * j / 2, life: .20, max: .20, rank: p.spec.rank });
@@ -2760,6 +2828,7 @@ export const ready = (async () => {
         const rr = curRoom(), accent = rr.type === 'final' ? '#e883aa' : rr.type === 'treasure' ? '#ffc678' : '#58d8eb';
         rect(0, 0, W, H, NEON.ink);
         ancientFloor(42, 42, W - 84, H - 77, cx * 31 + cy * 47, false);
+        drawTerrain(terrain(), rr.broken || 0, rect);
         for (let x = 0; x < W; x += 32) {
             stoneBlock(x, 0, 31, 27, 19);
             stoneBlock(x, H - 30, 31, 29, 25);
@@ -2890,14 +2959,14 @@ export const ready = (async () => {
         if (!player.roll && !flash && player.invuln > 0 && Math.floor(elapsed * 18) % 2 === 0)
             return;
         if (player.roll) { // salto con giro, aterriza de espaldas (aplastado) y se levanta
-            const r = player.roll, q = r.t / ROLL_T, hop = q < .62 ? Math.sin(q / .62 * Math.PI) * dodge.dropHeight : 0, sy = q < .62 ? 1 - .12 * Math.sin(q / .62 * Math.PI) : dodge.squash + (1 - dodge.squash) * (q - .62) / .38;
+            const r = player.roll, q = r.t / ROLL_T, hop = r.jump ? Math.sin(q * Math.PI) * 36 : q < .62 ? Math.sin(q / .62 * Math.PI) * dodge.dropHeight : 0, sy = q < .62 ? 1 - .12 * Math.sin(q / .62 * Math.PI) : dodge.squash + (1 - dodge.squash) * (q - .62) / .38;
             ctx.fillStyle = '#101615';
             ctx.beginPath();
             ctx.ellipse(x, y + 12, 20 - hop * .2, 7, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.save();
             ctx.translate(x, y - hop + (1 - sy) * 10);
-            ctx.rotate(q < .62 ? (q / .62) * Math.PI * 2 * (r.x < 0 ? -1 : 1) : 0);
+            ctx.rotate(!r.jump && q < .62 ? (q / .62) * Math.PI * 2 * (r.x < 0 ? -1 : 1) : 0);
             ctx.scale(1, sy);
             heroSprite(0, 0);
             ctx.restore();
@@ -4152,7 +4221,7 @@ export const ready = (async () => {
     let coopMode = false, coopHost = false, coopBackup = null, coopBusy = false, coopSession = '', coopParty = '', coopWorldKey = '', coopRoomSerial = 0, coopEnemySerial = 0, coopSeq = 0, coopEvents = [], coopAcks = {}, coopAwards = [], coopReceived = new Set(), coopPeers = [], coopLastOk = 0, coopLastHost = 0, coopXpTotal = 0, coopXpApplied = 0, coopRenderDt = 1 / 60, coopRtt = 0, coopEnemyVisual = new Map();
     const coopKey = () => coopSession + ':' + coopRoomSerial;
     const coopPose = () => ({ session: coopSession, zone, key: coopHost ? coopKey() : coopWorldKey, x: Math.round(player.x), y: Math.round(player.y), faceX: player.faceX, faceY: player.faceY, weapon: wpn, shield: !!equip.mano2, moving: !!(keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright), attack: !!attackAnim, free: BAG_MAX - bag.length, events: coopHost ? [] : coopEvents });
-    function coopSnapshot() { return { session: coopSession, key: coopKey(), zone, room, cx, cy, map: zone === 'dungeon' ? map.map(row => row.map(r => r ? { x: r.x, y: r.y, type: r.type, state: r.state, seen: r.seen, cleared: r.cleared, n: r.n, wave: r.wave, waves: r.waves, rewarded: r.rewarded, loot: r.x === cx && r.y === cy ? r.loot : [] } : null)) : null, enemies: zone === 'dungeon' ? enemies : [], xp: runXp, completedXp: coopXpTotal, acks: coopAcks, awards: coopAwards }; }
+    function coopSnapshot() { return { session: coopSession, key: coopKey(), zone, room, cx, cy, map: zone === 'dungeon' ? map.map(row => row.map(r => r ? { x: r.x, y: r.y, type: r.type, seed: r.seed, broken: r.broken, state: r.state, seen: r.seen, cleared: r.cleared, n: r.n, wave: r.wave, waves: r.waves, rewarded: r.rewarded, loot: r.x === cx && r.y === cy ? r.loot : [] } : null)) : null, enemies: zone === 'dungeon' ? enemies : [], xp: runXp, completedXp: coopXpTotal, acks: coopAcks, awards: coopAwards }; }
     function validPeer(p) { return p && ['aldea', 'pre', 'dungeon'].includes(p.zone) && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.x <= 1500 && p.y >= 0 && p.y <= 900 && Number.isFinite(p.faceX) && Number.isFinite(p.faceY) && typeof p.session === 'string' && p.session.length < 100; }
     async function startCoop(host) {
         if (coopMode || partyBusy || !cloudReady || zone === 'dungeon')
@@ -4242,6 +4311,11 @@ export const ready = (async () => {
                 ack.seq = ev.seq;
                 if (ev.key !== key || applied >= 24)
                     continue;
+                if (ev.kind === 'prop') {
+                    breakProps(prop => prop.id === ev.id && Math.hypot(prop.x - p.x, prop.y - p.y) < 700, Math.atan2(p.faceY, p.faceX));
+                    applied++;
+                    continue;
+                }
                 const a = Object.hasOwn(SPELLS, ev.spell) && Number.isInteger(ev.rank) && ev.rank >= 1 && ev.rank <= 5 ? spellSpec(ev.spell, ev.rank) : null;
                 if (a) {
                     if (!a.weapons.includes(p.weapon) || !Number.isFinite(ev.x) || !Number.isFinite(ev.y) || ev.x < 0 || ev.x > W || ev.y < 0 || ev.y > H || Math.hypot(ev.x - p.x, ev.y - p.y) > 700)
@@ -4524,7 +4598,7 @@ export const ready = (async () => {
                     resume(); } }, { l: 'Reiniciar objetivo y mediciones', f: () => { if (readLabFields()) {
                     labClear();
                     labMenu();
-                } } }, { l: 'Añadir dos objetivos', off: enemies.length > 1, f: () => { if (readLabFields()) {
+                } } }, { l: 'Probar salas', f: () => { labMode = false; newFloor(); resume(); } }, { l: 'Añadir dos objetivos', off: enemies.length > 1, f: () => { if (readLabFields()) {
                     labDummy(W / 2 - 75, H / 2 - 55, true);
                     labDummy(W / 2 + 75, H / 2 - 55, true);
                     resume();
