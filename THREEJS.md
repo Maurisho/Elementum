@@ -15,3 +15,6 @@ Esta es una migración del render, no una reconstrucción de los mapas o persona
 
 ## 0.21 Neon Arcana — prueba artística
 Cámara y lógica intactas. Nuevo héroe pixel art, bufanda animada, armas y criaturas recoloreadas, mazmorra violeta, runas, cristales, antorchas y luces de hechizos intensificadas. F8 alterna luces, F9 estadísticas. La aldea y el diseño de UI quedan para siguientes fases.
+
+## 0.22 Moonlit Realms
+Rediseño de aldea, pre-dungeon y salas: cobalto/índigo, luces ámbar y cian, tejados, vegetación, mosaicos, piedra, puertas y cofres. Decoración sin nuevas colisiones; rutas e interacciones originales. Vegetación y mosaicos con recorte por cámara. F8 luces, F9 estadísticas. Protagonista y combate sin cambios.
