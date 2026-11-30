@@ -29,3 +29,6 @@ Efectos: halos procedurales GLSL pixelados y píxeles emisivos, destellos de lan
 
 ## 0.25 Elemental Embers
 Protagonista más ancho con bandas de 33/34/29 px centradas, hombros ajustados al rig, sprites originales de herrero, mercader y elementalista con densidad equivalente. Partículas pixeladas deterministas por elemento, humo residual visual, reflejos de aire, gotas y salpicaduras, piedras marrones, semillas y placas fracturadas elevadas en Terremoto. No modifica daño, alcance, colisiones, estadísticas ni sesión.
+
+## 0.26 Arcane Impact
+Pool fijo de 1536 partículas con arrays tipados y emisión directa a BufferGeometry, dirección de impacto, fricción exponencial, altura/gravedad, rebotes de chispas, escala decreciente y gradientes personalizables. Luces de impacto con 12 registros reutilizados (hasta tres activos prioritarios en shader 2D); hit-flash shader de 100 ms. EffectComposer / RenderPass / UnrealBloomPass / OutputPass, umbral HDR 1.08 y conversión sRGB-lineal, sin tone mapping que altere la paleta. F7 bloom, F8 luces/bloom, F9 partículas y estadísticas. Si no hay render target float, usa render directo. No se toca el backend ni las reglas de daño. Los demás FX gráficos siguen en el lote existente.

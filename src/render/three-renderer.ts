@@ -2,6 +2,11 @@
 // Elementum GPU renderer. Original artwork is emitted as geometry, not a CanvasTexture.
 // Three.js r186.1, orthographic scene, one streamed triangle batch and an SVG glyph atlas.
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ImpactPool } from './impact-pool.js';
 const MAX_LIGHTS=8, CELL_W=40,CELL_H=42,FONT=24,ATLAS_W=1024,ATLAS_H=1024,COLS=25;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const xml=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -33,40 +38,74 @@ export class ThreePixelRenderer{
   constructor(canvas,atlas){
     this.canvas=canvas;this.width=canvas.width;this.height=canvas.height;this.atlas=atlas;
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(1);this.renderer.setSize(this.width,this.height,false);this.renderer.setClearColor(0x171d20,1);
+    this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.NoToneMapping;this.renderer.setPixelRatio(1);this.renderer.setSize(this.width,this.height,false);this.renderer.setClearColor(0x171d20,1);
     this.scene=new THREE.Scene();this.camera=new THREE.OrthographicCamera(0,this.width,0,-this.height,.1,100);this.camera.position.z=10;
     this.lightData=Array.from({length:MAX_LIGHTS},()=>new THREE.Vector4());this.lightColors=Array.from({length:MAX_LIGHTS},()=>new THREE.Vector3());
     this.material=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,
-      uniforms:{atlas:{value:atlas.texture},ambient:{value:1},lightData:{value:this.lightData},lightColors:{value:this.lightColors}},
+      uniforms:{atlas:{value:atlas.texture},ambient:{value:1},hdrEnabled:{value:0},lightData:{value:this.lightData},lightColors:{value:this.lightColors}},
       vertexShader:`
         attribute vec4 pixelColor; attribute vec2 atlasUV; attribute float worldFlag;
         varying vec4 vColor; varying vec2 vUV; varying vec2 vScreen; varying float vWorld;
         void main(){vColor=pixelColor;vUV=atlasUV;vScreen=vec2(position.x,-position.y);vWorld=worldFlag;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
       `,
       fragmentShader:`
-        uniform sampler2D atlas; uniform float ambient; uniform vec4 lightData[8]; uniform vec3 lightColors[8];
+        uniform sampler2D atlas; uniform float ambient; uniform float hdrEnabled; uniform vec4 lightData[8]; uniform vec3 lightColors[8];
         varying vec4 vColor; varying vec2 vUV; varying vec2 vScreen; varying float vWorld;
+        vec3 toLinear(vec3 c){return mix(c/12.92,pow(max((c+0.055)/1.055,vec3(0.0)),vec3(2.4)),step(vec3(0.04045),c));}
         void main(){
           // Mode 3 is a native procedural GPU halo. Mode 2 is emissive pixel geometry.
-          if(vWorld>2.5){
+          if(vWorld>2.5&&vWorld<3.5){
             vec2 p=(floor(vUV*40.0)+0.5)/40.0*2.0-1.0;
             float d=length(p);
             float a=pow(max(0.0,1.0-d),2.1)*vColor.a;
             if(a<0.003)discard;
-            gl_FragColor=vec4(vColor.rgb,a);
+            gl_FragColor=vec4(toLinear(vColor.rgb),a);
+            #include <colorspace_fragment>
             return;
           }
           float alpha=texture2D(atlas,vUV).a*vColor.a;if(alpha<0.003)discard;
           vec3 color=vColor.rgb;
-          if(vWorld>.5&&vWorld<1.5){vec3 light=vec3(ambient);for(int i=0;i<8;i++){vec4 l=lightData[i];float f=max(0.,1.-length(vScreen-l.xy)/max(1.,l.z));light+=lightColors[i]*f*f*l.w;}color=clamp(color*light,0.,1.);}
-          gl_FragColor=vec4(color,alpha);
+          if((vWorld>.5&&vWorld<1.5)||(vWorld>=4.0&&vWorld<5.01)){vec3 light=vec3(ambient);for(int i=0;i<8;i++){vec4 l=lightData[i];float f=max(0.,1.-length(vScreen-l.xy)/max(1.,l.z));light+=lightColors[i]*f*f*l.w;}color=clamp(color*light,0.,1.);}
+          if(vWorld>=4.0&&vWorld<5.01)color=mix(color,vec3(1.0),clamp(vWorld-4.0,0.0,1.0));
+          vec3 linearColor=toLinear(clamp(color,0.0,1.0));
+          // Only explicit emissive pixels and pooled impact quads may exceed 1.0.
+          if(hdrEnabled>.5&&(vWorld>1.5&&vWorld<2.5||vWorld>=6.0)){
+            float lum=dot(linearColor,vec3(0.2126,0.7152,0.0722));
+            float energy=vWorld>=6.0?1.2+(vWorld-6.0)*.68:1.65;
+            linearColor*=max(1.0,energy/max(.14,lum));
+          }
+          gl_FragColor=vec4(linearColor,alpha);
+          #include <colorspace_fragment>
         }
       `});
-    this.capacity=65536;this.geometry=new THREE.BufferGeometry();this.allocate(this.capacity);
+    this.capacity=131072;this.geometry=new THREE.BufferGeometry();this.allocate(this.capacity);
     this.mesh=new THREE.Mesh(this.geometry,this.material);this.mesh.frustumCulled=false;this.scene.add(this.mesh);
-    this.count=0;this.lighting=true;this.showStats=false;this.lastStats=0;this.frames=0;this.statsAt=performance.now();this.resetState();
+    this.impacts=new ImpactPool();this.bloomEnabled=true;this.composer=null;this.bloomPass=null;this.initPost();this.count=0;this.lighting=true;this.showStats=false;this.lastStats=0;this.frames=0;this.statsAt=performance.now();this.resetState();
     this.stats=document.createElement('div');this.stats.style.cssText='position:absolute;right:8px;bottom:8px;color:#dcf4df;background:#111b20de;font:11px monospace;padding:6px;pointer-events:none;z-index:2';this.stats.hidden=true;canvas.parentElement.appendChild(this.stats);
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.stats.hidden=false;this.stats.textContent='Contexto WebGL perdido. Recargá la página.';});
+  }
+  initPost(){
+    // HDR threshold is selective even inside the single geometry batch: normal pixels are bounded to 1.
+    // No float framebuffer support? Keep the original direct render path.
+    if(!this.renderer.extensions.has('EXT_color_buffer_float')){this.bloomEnabled=false;return;}
+    try{
+      this.composer=new EffectComposer(this.renderer,new THREE.WebGLRenderTarget(this.width,this.height,{type:THREE.HalfFloatType,depthBuffer:false}));
+      this.composer.addPass(new RenderPass(this.scene,this.camera));
+      this.bloomPass=new UnrealBloomPass(new THREE.Vector2(this.width,this.height),.48,.24,1.08);
+      this.composer.addPass(this.bloomPass);this.composer.addPass(new OutputPass());
+    }catch(error){console.warn('Bloom unavailable',error);this.composer?.dispose();this.composer=null;this.bloomEnabled=false;}
+  }
+  toggleBloom(){if(this.composer)this.bloomEnabled=!this.bloomEnabled;}
+  beginHitFlash(strength){const old=this.world;if(strength>0)this.world=4+clamp(strength,0,1);return old;}
+  endHitFlash(old){this.world=old;}
+  impactQuad(x,y,length,width,a,r,g,b,alpha,energy){
+    // Emit directly into the persistent typed buffers, no temporary vertex arrays or Mesh allocations.
+    if(this.count+6>this.capacity)this.allocate(this.capacity*2);
+    const m=this.matrix,dx=Math.cos(a)*length*.5,dy=Math.sin(a)*length*.5,ex=-Math.sin(a)*width*.5,ey=Math.cos(a)*width*.5;
+    for(let j=0;j<6;j++){const u=(j===0||j===3||j===5)?-1:1,v=(j===0||j===1||j===3)?-1:1,xx=x+dx*u+ex*v,yy=y+dy*u+ey*v,i=this.count++,p=i*3,q=i*4,t=i*2;
+      this.positions[p]=m[0]*xx+m[2]*yy+m[4];this.positions[p+1]=-(m[1]*xx+m[3]*yy+m[5]);this.positions[p+2]=0;
+      this.colors[q]=r;this.colors[q+1]=g;this.colors[q+2]=b;this.colors[q+3]=alpha;this.uvs[t]=4/ATLAS_W;this.uvs[t+1]=4/ATLAS_H;this.worlds[i]=6+energy;
+    }
   }
   allocate(capacity){
     this.capacity=capacity;const old=this.geometry;const copy=(prev,n)=>{const a=new Float32Array(capacity*n);if(prev)a.set(prev.subarray(0,Math.min(a.length,prev.length)));return a;};
@@ -79,7 +118,7 @@ export class ThreePixelRenderer{
   beginFrame(){this.count=0;this.resetState();}
   beginWorld(ambient,lights){this.world=1;this.material.uniforms.ambient.value=this.lighting?ambient:1;for(let i=0;i<MAX_LIGHTS;i++){const l=this.lighting?lights[i]:null;this.lightData[i].set(l?.x||0,l?.y||0,l?.r||1,l?.power||0);const c=rgba(l?.color||'#000');this.lightColors[i].set(c[0],c[1],c[2]);}}
   endWorld(){this.world=0;}
-  endFrame(){for(const [name,n] of [['position',3],['pixelColor',4],['atlasUV',2],['worldFlag',1]]){const a=this.geometry.getAttribute(name);a.clearUpdateRanges();a.addUpdateRange(0,this.count*n);a.needsUpdate=true;}this.geometry.setDrawRange(0,this.count);this.renderer.render(this.scene,this.camera);this.frames++;const now=performance.now();if(now-this.statsAt>=500){const fps=this.frames*1000/(now-this.statsAt);this.frames=0;this.statsAt=now;if(this.showStats)this.stats.textContent='Three r'+THREE.REVISION+' | '+fps.toFixed(0)+' FPS | '+this.renderer.info.render.calls+' draw calls | '+Math.round(this.count/3)+' tri';}}
+  endFrame(){for(const [name,n] of [['position',3],['pixelColor',4],['atlasUV',2],['worldFlag',1]]){const a=this.geometry.getAttribute(name);a.clearUpdateRanges();a.addUpdateRange(0,this.count*n);a.needsUpdate=true;}this.geometry.setDrawRange(0,this.count);const post=!!(this.composer&&this.bloomEnabled&&this.lighting);this.material.uniforms.hdrEnabled.value=post?1:0;if(post){try{this.composer.render();}catch(error){console.warn('Bloom disabled after render error',error);this.bloomEnabled=false;this.renderer.setRenderTarget(null);this.material.uniforms.hdrEnabled.value=0;this.renderer.render(this.scene,this.camera);}}else this.renderer.render(this.scene,this.camera);this.frames++;const now=performance.now();if(now-this.statsAt>=500){const fps=this.frames*1000/(now-this.statsAt);this.frames=0;this.statsAt=now;if(this.showStats)this.stats.textContent='Three r'+THREE.REVISION+' | '+fps.toFixed(0)+' FPS | '+this.renderer.info.render.calls+' draw calls | '+Math.round(this.count/3)+' tri | '+this.impacts.active+' / '+this.impacts.capacity+' partículas | Bloom '+(post?'ON':'OFF');}}
   toggleLighting(){this.lighting=!this.lighting;}
   toggleStats(){this.showStats=!this.showStats;this.stats.hidden=!this.showStats;}
   save(){this.stack.push({fillStyle:this.fillStyle,strokeStyle:this.strokeStyle,globalAlpha:this.globalAlpha,lineWidth:this.lineWidth,font:this.font,textAlign:this.textAlign,matrix:[...this.matrix],dash:[...this.dash]});}
@@ -112,6 +151,6 @@ export class ThreePixelRenderer{
   glyph(ch,bold){const p=bold?'b':'n';return this.atlas.map.get(p+ch)||this.atlas.map.get(p+'?');}
   measureText(value){const {size,bold}=this.fontInfo();let width=0;for(const ch of String(value))width+=(this.glyph(ch,bold)?.advance||FONT*.6)*size/FONT;return {width};}
   fillText(value,x,y){const {size,bold}=this.fontInfo(),s=size/FONT,c=rgba(this.fillStyle),str=String(value),width=this.measureText(str).width;if(this.textAlign==='center')x-=width/2;else if(this.textAlign==='right'||this.textAlign==='end')x-=width;for(const ch of str){const g=this.glyph(ch,bold);if(!g)continue;if(ch!==' ')this.rectColor(x-3*s,y-29*s,CELL_W*s,CELL_H*s,c,[g.x/ATLAS_W,g.y/ATLAS_H,(g.x+CELL_W)/ATLAS_W,(g.y+CELL_H)/ATLAS_H]);x+=g.advance*s;}}
-  dispose(){this.geometry.dispose();this.material.dispose();this.atlas.texture.dispose();this.renderer.dispose();this.stats.remove();}
+  dispose(){this.bloomPass?.dispose();this.composer?.dispose();this.geometry.dispose();this.material.dispose();this.atlas.texture.dispose();this.renderer.dispose();this.stats.remove();}
 }
 export async function createRenderer(canvas){const atlas=await createGlyphAtlas();try{return new ThreePixelRenderer(canvas,atlas);}catch(e){atlas.texture.dispose();throw e;}}
