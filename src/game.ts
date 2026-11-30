@@ -553,7 +553,7 @@ export const ready=(async () => {
   const MAXFLOORS=5,MAXLVL=40;
   const xpNeed=L=>L<=5?[32,56,96,160,260][L-1]:Math.round(260*Math.pow(L/5,3));
   // Modo de compilación: la rama privada tester habilita las herramientas de prueba.
-  const TESTER=false;
+  const TESTER=true;
   // ---- Rarezas (k = cantidad de estadísticas genéricas). Por ahora SOLO se generan comunes.
   const RARITY={comun:{n:'Común',c:'#e8e2d4',k:2},poco_comun:{n:'Poco común',c:'#6bd16b',k:3},raro:{n:'Raro',c:'#5f9cf0',k:4},
     unico:{n:'Único',c:'#f0d24a',k:5},legendario:{n:'Legendario',c:'#e5483e',k:6}};
