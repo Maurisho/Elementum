@@ -20,3 +20,5 @@ Referencia Next Level Builder (MIT), revisión 968fb3156775cd86f2b2be8652fa25971
 
 ## Flujo de trabajo de Elementum
 Consultar primero el repositorio Maurisho/Elementum mediante la conexión GitHub y recuperar los archivos actuales de threejs-development y threejs-tester antes de afirmar que no hay acceso. El usuario quiere cambios reales en estas ramas, no prompts ni ZIPs si la conexión funciona. Mantener src y dist sincronizados, tester con TESTER=true, development con TESTER=false. Mantener main estable salvo petición expresa de publicación. Para pruebas locales usar JUGAR.bat y la misma dirección http://127.0.0.1:8000/ y perfil de navegador. No guardar contraseñas; conservar la sesión Supabase con el storageKey existente. Verificar los resultados de herramientas antes de afirmar que se actualizaron ramas.
+
+Regla obligatoria de continuidad: antes de pedir al usuario archivos de Elementum o afirmar falta de acceso, ejecutar primero fetch_file de GitHub sobre la rama de desarrollo actual; si falla, comprobar la conexión y la rama tester. Si se puede recuperar el código, implementar y verificar el cambio directamente. No pedir ZIPs por defecto.

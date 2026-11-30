@@ -26,3 +26,6 @@ Suelo mate oscuro con textura dispersa, entradas del pre-dungeon en ruinas con a
 Sprite alineado, rig de agarre por arma, manos dobles, casa del elementalista frontal y camino continuo; pre-dungeon 450 px de altura con cinco cuevas escalonadas. Sesión persistente con restauración y botón de reintento; mantener http://127.0.0.1:8000 y el mismo perfil del navegador. Solo zona 1 abierta.
 
 Efectos: halos procedurales GLSL pixelados y píxeles emisivos, destellos de lanzamiento/impacto para los 14 hechizos, proyectiles elementales y gestos de arco/mago. F8 alterna luz dinámica y halos. El dibujo de las guías de alcance se mantiene separado del daño.
+
+## 0.25 Elemental Embers
+Protagonista más ancho con bandas de 33/34/29 px centradas, hombros ajustados al rig, sprites originales de herrero, mercader y elementalista con densidad equivalente. Partículas pixeladas deterministas por elemento, humo residual visual, reflejos de aire, gotas y salpicaduras, piedras marrones, semillas y placas fracturadas elevadas en Terremoto. No modifica daño, alcance, colisiones, estadísticas ni sesión.
