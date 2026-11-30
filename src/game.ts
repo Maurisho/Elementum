@@ -1,6 +1,7 @@
 // @ts-nocheck — original simulation migrated incrementally.
 
 import { createRenderer } from './render/three-renderer.js';
+import { generateTerrain,clearAt,jumpTarget,drawTerrain } from './room-terrain.js';
 import { drawHeroSprite } from './hero-sprites.js';
 export const ready=(async () => {
   const canvas=document.getElementById('game'),ctx=await createRenderer(canvas);
@@ -68,7 +69,7 @@ export const ready=(async () => {
   function spawnRoom(n,elite=false){
     enemies=[];
     for(let i=0;i<n;i++){
-      let x,y;do{x=80+Math.random()*(W-160);y=100+Math.random()*(H-200);}while(Math.hypot(x-player.x,y-player.y)<200);
+      let x,y;do{x=80+Math.random()*(W-160);y=100+Math.random()*(H-200);}while(Math.hypot(x-player.x,y-player.y)<200||!floorClear(x,y,24));
       const hp=Math.round((30+room*6)*(elite?1.8:1));
       enemies.push({netId:coopMode?coopSession+':'+coopRoomSerial+':'+(++coopEnemySerial):null,x,y,r:(elite?22:16)+Math.random()*3,hp,maxHp:hp,speed:55+Math.random()*20+room*2+(elite?12:0),phase:Math.random()*6,burn:0,slow:0,elite});
     }
@@ -131,7 +132,7 @@ export const ready=(async () => {
       const dx=e.x-player.x,dy=e.y-player.y,d=Math.hypot(dx,dy);let da=Math.abs(Math.atan2(dy,dx)-a.ang);if(da>Math.PI)da=2*Math.PI-da;
       if(d<a.reach+e.r&&(a.arc>=6||da<=a.arc/2)){const c=crit();hit(e,a.dmg*(c?1.5:1),c,a.element,a.ang,a.weapon);}
     }
-    shake=a.weapon==='martillo'?4:2;killCheck();
+    hitProps(player.x,player.y,a.ang,a.reach,a.arc);shake=a.weapon==='martillo'?4:2;killCheck();
   }
   function tickAttack(dt){
     if(holdAtk&&wpn==='arco'&&!player.roll&&attackCooldown<=0&&!attackAnim)bowHold=Math.min(bowChargeTime(),bowHold+dt);
@@ -173,7 +174,7 @@ export const ready=(async () => {
     if(a.chain&&(e.hp<=0||labMode&&e.dummy&&e.hp<=1)&&!e.chained){e.chained=true;spellPulse(e.x,e.y,a.radius*.8,ELEMS[a.element].c);for(const other of enemies)if(other!==e&&other.hp>0&&Math.hypot(other.x-e.x,other.y-e.y)<a.radius*.8+other.r)hit(other,dmg*.4,false,a.element);}
   }
   function displaceEnemy(e,x,y,amount){const dx=e.x-x,dy=e.y-y,d=Math.hypot(dx,dy);if(d<.01)return;const m=amount<0?Math.max(amount,-d):amount;e.x=clamp(e.x+dx/d*m,70,W-70);e.y=clamp(e.y+dy/d*m,85,H-65);if(e.dummy)e.returnAt=elapsed+1.1;}
-  function areaSpell(a,x,y,damage=spellDamage(a)){ctx.impacts.emit(x,y,Math.atan2(y-player.y,x-player.x),{element:a.element});spellPulse(x,y,a.radius,ELEMS[a.element].c,a.id||a.kind,a.rank);for(const e of enemies)if(Math.hypot(e.x-x,e.y-y)<=a.radius+e.r)spellEffect(e,a,x,y,damage);}
+  function areaSpell(a,x,y,damage=spellDamage(a)){hitProps(x,y,0,a.radius,Math.PI*2);ctx.impacts.emit(x,y,Math.atan2(y-player.y,x-player.x),{element:a.element});spellPulse(x,y,a.radius,ELEMS[a.element].c,a.id||a.kind,a.rank);for(const e of enemies)if(Math.hypot(e.x-x,e.y-y)<=a.radius+e.r)spellEffect(e,a,x,y,damage);}
   function addSpellZone(a,x,y,kind=a.kind,duration=a.duration,damage=spellDamage(a)){const ticks=Math.max(1,Math.ceil(duration/Math.max(.05,a.tick)));spellZones.push({a:{...a},x,y,kind,life:duration,max:duration,interval:duration/ticks,next:0,ticks,damage:damage/ticks,heal:a.heal*spellScale(a)/ticks,dirX:player.faceX,dirY:player.faceY});}
   function lineHit(e,x,y,dx,dy,len,width){const px=e.x-x,py=e.y-y,t=clamp(px*dx+py*dy,0,len);return Math.hypot(px-dx*t,py-dy*t)<=width+e.r;}
   function castSpell(id,target=null){
@@ -190,7 +191,7 @@ export const ready=(async () => {
     }else if(a.id==='fire_spin'||a.id==='frost_cut'||a.id==='polar_thrust'||a.id==='earthquake'||a.id==='cyclone'||a.kind==='leap'){const t=a.kind==='leap'?(target||spellTarget(a)):{x,y};const dd=Math.hypot(t.x-x,t.y-y)||1,m=Math.min(1,a.range/dd);spellMotion={a,x,y,tx:clamp(x+(t.x-x)*m,70,W-70),ty:clamp(y+(t.y-y)*m,85,H-65),ang,t:0,duration:a.kind==='leap'?.54:a.id==='fire_spin'?.5:.34,hit:new Set(),resolved:false,weapon:wpn};}
     else if(a.kind==='circle'){areaSpell(a,x,y);if(a.field>0)addSpellZone({...a,burn:0,heal:0},x,y,'ground',a.field,a.fieldDamage*spellScale(a));}
     else if(a.kind==='cone'||a.kind==='line'||a.kind==='dash'){
-      for(const e of enemies){const vx=e.x-x,vy=e.y-y,d=Math.hypot(vx,vy),diff=Math.abs(Math.atan2(Math.sin(Math.atan2(vy,vx)-ang),Math.cos(Math.atan2(vy,vx)-ang)));if(a.kind==='cone'?d<=a.range+e.r&&diff<=a.arc/2:lineHit(e,x,y,dx,dy,a.range,a.radius))spellEffect(e,a,x,y,damage);}
+      hitProps(x,y,ang,a.range,a.arc,a.kind==='cone'?0:a.radius);for(const e of enemies){const vx=e.x-x,vy=e.y-y,d=Math.hypot(vx,vy),diff=Math.abs(Math.atan2(Math.sin(Math.atan2(vy,vx)-ang),Math.cos(Math.atan2(vy,vx)-ang)));if(a.kind==='cone'?d<=a.range+e.r&&diff<=a.arc/2:lineHit(e,x,y,dx,dy,a.range,a.radius))spellEffect(e,a,x,y,damage);}
       fx.push({x,y,rmax:a.range,life:.36,max:.36,color:col,kind:a.id,element:a.element,angle:ang,arc:a.arc,width:a.radius,rank:a.rank});
       if(a.kind==='dash'){moveP(dx*a.range,dy*a.range);player.windBoost=a.moveBoost;player.windUntil=elapsed+a.moveTime;}
     }else if(a.kind==='shield'){player.shield=Math.max(player.shield,a.shield*spellScale(a));player.shieldT=Math.max(player.shieldT||0,a.shieldTime);player.thorns=a.thorns;spellPulse(x,y,45,col,'stone_armor',a.rank);if(labMode)labLog.unshift('Escudo: '+Math.round(player.shield)+' PV');}
@@ -204,12 +205,12 @@ export const ready=(async () => {
   function tickSpellMotion(dt){
     const m=spellMotion;if(!m)return;if(m.weapon!==wpn||zone!=='dungeon'){spellMotion=null;return;}
     const a=m.a,old=m.t/m.duration;m.t=Math.min(m.duration,m.t+dt);const q=m.t/m.duration,col=ELEMS[a.element].c;
-    if(a.kind==='leap'){player.x=m.x+(m.tx-m.x)*q;player.y=m.y+(m.ty-m.y)*q;if(q>=1&&!m.resolved){m.resolved=true;areaSpell({...a,burn:0},player.x,player.y);shake=5;if(a.duration>0)addSpellZone({...a,damage:0},player.x,player.y,'ground',a.duration,0);}}
+    if(a.kind==='leap'){moveP(m.x+(m.tx-m.x)*q-player.x,m.y+(m.ty-m.y)*q-player.y);if(q>=1&&!m.resolved){m.resolved=true;areaSpell({...a,burn:0},player.x,player.y);shake=5;if(a.duration>0)addSpellZone({...a,damage:0},player.x,player.y,'ground',a.duration,0);}}
     else if(a.id==='fire_spin'){
-      const from=m.ang-Math.PI+old*Math.PI*2,to=m.ang-Math.PI+q*Math.PI*2;
+      hitProps(m.x,m.y,m.ang-Math.PI+q*Math.PI*2,a.radius,.5);const from=m.ang-Math.PI+old*Math.PI*2,to=m.ang-Math.PI+q*Math.PI*2;
       for(const e of enemies){if(m.hit.has(e.netId||e)||e.hp<=0||Math.hypot(e.x-m.x,e.y-m.y)>a.radius+e.r)continue;const ang=Math.atan2(e.y-m.y,e.x-m.x);let d=ang-from;while(d<0)d+=Math.PI*2;while(d>=Math.PI*2)d-=Math.PI*2;if(d<=to-from+.32||d>=Math.PI*2-.32||q>=1){m.hit.add(e.netId||e);spellEffect(e,a,m.x,m.y,spellDamage(a));}}
       if(q>=1&&a.field>0)addSpellZone({...a,burn:0},m.x,m.y,'ground',a.field,a.fieldDamage*spellScale(a));
-    }else if(q>=.45&&!m.resolved){m.resolved=true;if(a.kind==='circle'){areaSpell(a,m.x,m.y);shake=4;}else{const dx=Math.cos(m.ang),dy=Math.sin(m.ang);for(const e of enemies){const vx=e.x-m.x,vy=e.y-m.y,d=Math.hypot(vx,vy),diff=Math.abs(Math.atan2(Math.sin(Math.atan2(vy,vx)-m.ang),Math.cos(Math.atan2(vy,vx)-m.ang)));if(a.kind==='cone'?d<=a.range+e.r&&diff<=a.arc/2:lineHit(e,m.x,m.y,dx,dy,a.range,a.radius))spellEffect(e,a,m.x,m.y,spellDamage(a));}fx.push({x:m.x,y:m.y,rmax:a.range,life:.36,max:.36,color:col,kind:a.id,angle:m.ang,arc:a.arc,width:a.radius,rank:a.rank,seed:Math.random()*1000});}}
+    }else if(q>=.45&&!m.resolved){m.resolved=true;if(a.kind==='circle'){areaSpell(a,m.x,m.y);shake=4;}else{hitProps(m.x,m.y,m.ang,a.range,a.arc,a.kind==='cone'?0:a.radius);const dx=Math.cos(m.ang),dy=Math.sin(m.ang);for(const e of enemies){const vx=e.x-m.x,vy=e.y-m.y,d=Math.hypot(vx,vy),diff=Math.abs(Math.atan2(Math.sin(Math.atan2(vy,vx)-m.ang),Math.cos(Math.atan2(vy,vx)-m.ang)));if(a.kind==='cone'?d<=a.range+e.r&&diff<=a.arc/2:lineHit(e,m.x,m.y,dx,dy,a.range,a.radius))spellEffect(e,a,m.x,m.y,spellDamage(a));}fx.push({x:m.x,y:m.y,rmax:a.range,life:.36,max:.36,color:col,kind:a.id,angle:m.ang,arc:a.arc,width:a.radius,rank:a.rank,seed:Math.random()*1000});}}
     if(q>=1)spellMotion=null;
   }
   function tickSpellZones(dt){
@@ -218,7 +219,7 @@ export const ready=(async () => {
       z.life-=dt;z.next-=dt;if(z.a.id==='ice_rain'||z.kind==='heal'){z.fxTimer=(z.fxTimer||0)-dt;while(z.fxTimer<=0){z.fxTimer+=z.a.id==='ice_rain'?.065:.105;const theta=Math.random()*Math.PI*2,rr=Math.sqrt(Math.random())*z.a.radius*.92;fallingFx.push({x:z.x+Math.cos(theta)*rr,y:z.y+Math.sin(theta)*rr,t:0,duration:.22+Math.random()*.12,kind:z.kind==='heal'?'water':'ice',rank:z.a.rank});}}
       while(z.next<=0&&z.ticks>0){z.next+=z.interval;z.ticks--;
         if(z.kind==='heal'){const shield=a.shield*spellScale(a);if(Math.hypot(player.x-z.x,player.y-z.y)<=a.radius)applySpellHeal(z.heal,shield,a.shieldTime);if(coopMode){if(coopHost)shareSpellHeal(z.x,z.y,a.radius,z.heal,shield,a.shieldTime,null);else if(coopEvents.length<24)coopEvents.push({seq:++coopSeq,key:coopWorldKey,kind:'heal',spell:a.id,rank:a.rank,x:z.x,y:z.y,amount:z.heal,scale:spellScale(a)});}}
-        else{for(const e of enemies)if(Math.hypot(e.x-z.x,e.y-z.y)<=a.radius+e.r)spellEffect(e,a,z.x,z.y,z.damage);}
+        else{hitProps(z.x,z.y,0,a.radius,Math.PI*2);for(const e of enemies)if(Math.hypot(e.x-z.x,e.y-z.y)<=a.radius+e.r)spellEffect(e,a,z.x,z.y,z.damage);}
         spawnBurst(z.x,z.y,ELEMS[a.element].c,4);
       }
     }spellZones=spellZones.filter(z=>z.life>0||z.ticks>0);
@@ -344,9 +345,44 @@ export const ready=(async () => {
   // Transición: fundido a negro → ejecuta cb (cambio de zona) → fundido de vuelta.
   function transition(cb,speed=2.5){if(fade.dir)return;cancelAttack();fade.dir=1;fade.cb=cb;fade.speed=speed;}
   // Movimiento con límites según la zona (y edificios sólidos en la Aldea).
+  const terrainCache=new WeakMap();
+  function terrain(){
+    if(zone!=='dungeon'||!map?.[cy]?.[cx])return null;
+    const rr=curRoom();
+    if(!terrainCache.has(rr))terrainCache.set(rr,generateTerrain(rr.seed??(room*179+cx*31+cy),rr.type==='start'));
+    return terrainCache.get(rr);
+  }
+  function floorClear(x,y,r=10){const layout=terrain();return !layout||clearAt(layout,x,y,r);}
+  function breakProps(test,angle){
+    const layout=terrain();if(!layout)return;
+    const rr=curRoom();
+    for(const prop of layout.props){
+      const bit=1<<prop.id;
+      if((rr.broken&bit)||!test(prop))continue;
+      if(coopMode&&!coopHost){
+        if(!coopEvents.some(e=>e.kind==='prop'&&e.id===prop.id&&e.key===coopWorldKey)&&coopEvents.length<24)
+          coopEvents.push({seq:++coopSeq,key:coopWorldKey,kind:'prop',id:prop.id});
+        else continue;
+      }
+      rr.broken=(rr.broken||0)|bit;
+      const organic=prop.kind==='flowers'||prop.kind==='shrub';
+      ctx.impacts.emit(prop.x,prop.y,angle,{element:organic?'tierra':null,gradient:organic?['#ecffd2','#edacd7','#87c592','#476b62']:['#ffe7bd','#c7a576','#9c7465','#584957']});
+      sfx('hit');shake=Math.max(shake,2);
+      if((!coopMode||coopHost)&&Math.random()<.14)loot.push({x:prop.x,y:prop.y,item:randomScroll()});
+    }
+  }
+  function hitProps(x,y,angle,range,arc,width=0){
+    breakProps(p=>{
+      const dx=p.x-x,dy=p.y-y,along=dx*Math.cos(angle)+dy*Math.sin(angle);
+      if(width)return along>=-8&&along<=range+8&&Math.abs(dy*Math.cos(angle)-dx*Math.sin(angle))<=width+8;
+      return Math.hypot(dx,dy)<=range+8&&(arc>=Math.PI*2-.1||Math.cos(Math.atan2(dy,dx)-angle)>=Math.cos(arc/2));
+    },angle);
+  }
   function moveP(dx,dy){
+    const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/12);
+    if(steps>1){for(let i=0;i<steps;i++)moveP(dx/steps,dy/steps);return;}
     const B=zone==='dungeon'?[70,W-70,85,H-65]:[30,WW-30,70,WH-30];
-    const ox=player.x,oy=player.y,blocked=(xx,yy)=>zone!=='dungeon'&&(HUBS[zone].bld.some(([x,y,w,h])=>xx>x-10&&xx<x+w+10&&yy>y-10&&yy<y+h+10)||(zone==='pre'&&PRE_GATES.some(g=>Math.abs(xx-g.x)<62&&yy>g.y-8&&yy<g.y+58)));const nx=clamp(ox+dx,B[0],B[1]),ny=clamp(oy+dy,B[2],B[3]);if(!blocked(nx,oy))player.x=nx;if(!blocked(player.x,ny))player.y=ny;
+    const ox=player.x,oy=player.y,blocked=(xx,yy)=>zone==='dungeon'?!floorClear(xx,yy):(HUBS[zone].bld.some(([x,y,w,h])=>xx>x-10&&xx<x+w+10&&yy>y-10&&yy<y+h+10)||(zone==='pre'&&PRE_GATES.some(g=>Math.abs(xx-g.x)<62&&yy>g.y-8&&yy<g.y+58)));const nx=clamp(ox+dx,B[0],B[1]),ny=clamp(oy+dy,B[2],B[3]);if(!blocked(nx,oy))player.x=nx;if(!blocked(player.x,ny))player.y=ny;
   }
   // Voltereta: invulnerable. Velocidad 1.5x→0.5x (lineal), media = 1x ⇒ misma distancia que caminar en ROLL_T.
   const dodge={rollSpeed:3.8,rollDuration:.52,cooldown:.82,dropHeight:13,squash:.68,iFrameStart:0,iFrameEnd:1,inputBufferTime:.09};
@@ -571,7 +607,7 @@ export const ready=(async () => {
   const doors=()=>Object.fromEntries(Object.entries(DIRS).map(([k,[dx,dy]])=>[k,!!roomAt(cx+dx,cy+dy)]));
   function generateFloor(floor){
     const size=9,grid=Array.from({length:size},()=>Array(size).fill(null)),placed=[];
-    const add=(x,y,type)=>{const r={x,y,type,state:type==='start'?'completada':'no_visitada',seen:false,cleared:type==='start',n:2+floor+(Math.random()*2|0),wave:0,waves:floor>=3?2:1,loot:[],rewarded:false};grid[y][x]=r;placed.push(r);return r;};
+    const add=(x,y,type)=>{const r={x,y,type,seed:Math.random()*0xffffffff>>>0,broken:0,state:type==='start'?'completada':'no_visitada',seen:false,cleared:type==='start',n:2+floor+(Math.random()*2|0),wave:0,waves:floor>=3?2:1,loot:[],rewarded:false};grid[y][x]=r;placed.push(r);return r;};
     add(4,4,'start');const target=6+Math.min(4,floor-1);
     while(placed.length<target){const candidates=[];for(const p of placed)for(const [dx,dy] of Object.values(DIRS)){const x=p.x+dx,y=p.y+dy;if(x<1||y<1||x>=size-1||y>=size-1||grid[y][x])continue;const degree=Object.values(DIRS).filter(([a,b])=>grid[y+b]?.[x+a]).length;if(degree===1)candidates.push([x,y]);}if(!candidates.length)break;const [x,y]=candidates[Math.random()*candidates.length|0];add(x,y,'combat');}
     const degree=p=>Object.values(DIRS).filter(([dx,dy])=>grid[p.y+dy]?.[p.x+dx]).length;const dist=new Map([[placed[0],0]]),queue=[placed[0]];for(let i=0;i<queue.length;i++){const p=queue[i];for(const [dx,dy] of Object.values(DIRS)){const q=grid[p.y+dy]?.[p.x+dx];if(q&&!dist.has(q)){dist.set(q,dist.get(p)+1);queue.push(q);}}}const leaves=placed.filter(p=>p.type==='combat'&&degree(p)===1).sort((a,b)=>dist.get(b)-dist.get(a));const final=leaves[0];final.type='final';final.waves=2;final.n=Math.max(2,final.n-1);const treasure=leaves[1]||placed.find(p=>p.type==='combat');treasure.type='treasure';treasure.waves=0;
@@ -822,7 +858,8 @@ export const ready=(async () => {
     else if(mx||my){player.faceX=mx;player.faceY=my;}
     const sp=player.speed*(1+GT.ms)*(elapsed<(player.windUntil||0)?1+(player.windBoost||0):1);
     if(spellMotion){tickSpellMotion(dt);}
-    else if(player.roll){const r=player.roll;const step=Math.min(dt,ROLL_T-r.t);const dist=sp*(rollIntegral(r.t+step)-rollIntegral(r.t));const previous=r.t;r.t+=step;if(previous<ROLL_T*.62&&r.t>=ROLL_T*.62)ctx.impacts.emit(player.x,player.y+9,Math.atan2(-r.y,-r.x),{gradient:['#dbceb6','#ab9787','#746961','#483e42']});moveP(r.x*dist,r.y*dist);if(r.t>=ROLL_T)player.roll=null;}
+    else if(player.roll){const r=player.roll;if(!r.t&&zone==='dungeon'){const layout=terrain();if(layout)r.jump=jumpTarget(layout,player.x,player.y,r.x,r.y);}
+      const step=Math.min(dt,ROLL_T-r.t);const dist=sp*(rollIntegral(r.t+step)-rollIntegral(r.t));const previous=r.t;r.t+=step;if(previous<ROLL_T*(r.jump?1:.62)&&r.t>=ROLL_T*(r.jump?1:.62))ctx.impacts.emit(r.jump?.tx??player.x,(r.jump?.ty??player.y)+9,Math.atan2(-r.y,-r.x),{gradient:['#dbceb6','#ab9787','#746961','#483e42']});if(r.jump){const q=r.t/ROLL_T;player.x=r.jump.x+(r.jump.tx-r.jump.x)*q;player.y=r.jump.y+(r.jump.ty-r.jump.y)*q;}else moveP(r.x*dist,r.y*dist);if(r.t>=ROLL_T)player.roll=null;}
     else moveP(mx*sp*dt,my*sp*dt);
     near=zone==='dungeon'?null:HUBS[zone].npcs.find(n=>n.id==='herrero'?Math.abs(player.x-n.interactX)<82&&player.y>=290&&player.y<345:Math.hypot(n.x-player.x,n.y-player.y)<70)||null;
     if(!menu&&!spellMotion){if(zone==='dungeon')tryDoors(player.roll?player.roll.x:mx,player.roll?player.roll.y:my);else tryHub();}if(fade.dir)return;
@@ -836,7 +873,7 @@ export const ready=(async () => {
         let target=player,dist=Math.hypot(player.x-e.x,player.y-e.y);
         if(coopMode)for(const peer of coopPeers){const p=peer.pose;if(p.zone==='dungeon'&&p.key===coopKey()){const n=Math.hypot(p.x-e.x,p.y-e.y);if(n<dist){dist=n;target=p;}}}
         const dx=target.x-e.x,dy=target.y-e.y,d=Math.hypot(dx,dy)||1,sp2=e.speed*(e.stun>0?0:e.slow>0?1-clamp(e.slowFactor||.5,0,.95):1);
-        if(d>player.r+e.r+3){e.x+=dx/d*sp2*dt;e.y+=dy/d*sp2*dt;}
+        if(d>player.r+e.r+3){const nx=e.x+dx/d*sp2*dt,ny=e.y+dy/d*sp2*dt;if(floorClear(nx,e.y))e.x=nx;if(floorClear(e.x,ny))e.y=ny;}
       }
       const d=Math.hypot(player.x-e.x,player.y-e.y);
       if(d<player.r+e.r+4&&player.invuln<=0&&!dodgeInvulnerable()){   // invulnerable mientras salta y cae
@@ -847,7 +884,7 @@ export const ready=(async () => {
       }
     }
     for(const p of projectiles){
-      const ox=p.x,oy=p.y;p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;if(p.spell==='fire_arrow'){for(let j=0;j<2;j++)spellTrails.push({x:ox+(p.x-ox)*j/2,y:oy+(p.y-oy)*j/2,life:.20,max:.20,rank:p.spec.rank});}
+      const ox=p.x,oy=p.y;p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;hitProps(ox,oy,Math.atan2(p.vy,p.vx),Math.hypot(p.x-ox,p.y-oy),0,4);if(p.spell==='fire_arrow'){for(let j=0;j<2;j++)spellTrails.push({x:ox+(p.x-ox)*j/2,y:oy+(p.y-oy)*j/2,life:.20,max:.20,rank:p.spec.rank});}
       const target=enemies.find(e=>e.hp>0&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+(p.spell?10:4));
       const wall=p.x<42||p.x>W-42||p.y<42||p.y>H-35;
       if(p.spell){if(p.spec&&['pierce','fan'].includes(p.spec.kind)){for(const e of enemies){if(p.pierce<=0)break;if(e.hp>0&&!p.seen.includes(e.netId||e)&&lineHit(e,ox,oy,p.vx/Math.hypot(p.vx,p.vy),p.vy/Math.hypot(p.vx,p.vy),Math.hypot(p.x-ox,p.y-oy),6)){p.seen.push(e.netId||e);spellEffect(e,p.spec,p.x,p.y,p.dmg,Math.atan2(p.vy,p.vx));p.pierce--;if(p.spell==='obsidian_arrow')spellPulse(e.x,e.y,22,'#ac91d3','obsidian_hit',p.spec.rank);}}if(!p.pierce||wall||p.life<=0){if(p.spell==='obsidian_arrow'&&!p.seen.length)spellPulse(p.x,p.y,7,'#71687d','obsidian_miss',1);p.life=0;}}else if(target||wall||p.life<=0){explode(p);p.life=0;}}
@@ -874,7 +911,7 @@ export const ready=(async () => {
   function runeDiamond(x,y,c,size=6){pixelLine(x,y-size,x+size,y,c,2);pixelLine(x+size,y,x,y+size,c,2);pixelLine(x,y+size,x-size,y,c,2);pixelLine(x-size,y,x,y-size,c,2);rect(x-1,y-1,2,2,'#efe5ff');}
   function drawRoom(){
     const rr=curRoom(),accent=rr.type==='final'?'#e883aa':rr.type==='treasure'?'#ffc678':'#58d8eb';rect(0,0,W,H,NEON.ink);
-    ancientFloor(42,42,W-84,H-77,cx*31+cy*47,false);
+    ancientFloor(42,42,W-84,H-77,cx*31+cy*47,false);drawTerrain(terrain(),rr.broken||0,rect);
     for(let x=0;x<W;x+=32){stoneBlock(x,0,31,27,19);stoneBlock(x,H-30,31,29,25);}
     for(let y=28;y<H-30;y+=24){stoneBlock(0,y,35,23,15);stoneBlock(W-35,y,35,23,15);}
     rect(0,28,W,14,'#242a5b');rect(0,H-35,W,8,'#242a5b');rect(35,42,7,H-77,'#242a5b');rect(W-42,42,7,H-77,'#242a5b');
@@ -934,9 +971,9 @@ export const ready=(async () => {
     const flash=ctx.impacts.flashAmount(player);
     if(!player.roll&&!flash&&player.invuln>0&&Math.floor(elapsed*18)%2===0)return;
     if(player.roll){ // salto con giro, aterriza de espaldas (aplastado) y se levanta
-      const r=player.roll,q=r.t/ROLL_T,hop=q<.62?Math.sin(q/.62*Math.PI)*dodge.dropHeight:0,sy=q<.62?1-.12*Math.sin(q/.62*Math.PI):dodge.squash+(1-dodge.squash)*(q-.62)/.38;
+      const r=player.roll,q=r.t/ROLL_T,hop=r.jump?Math.sin(q*Math.PI)*36:q<.62?Math.sin(q/.62*Math.PI)*dodge.dropHeight:0,sy=q<.62?1-.12*Math.sin(q/.62*Math.PI):dodge.squash+(1-dodge.squash)*(q-.62)/.38;
       ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,20-hop*.2,7,0,0,Math.PI*2);ctx.fill();
-      ctx.save();ctx.translate(x,y-hop+(1-sy)*10);ctx.rotate(q<.62?(q/.62)*Math.PI*2*(r.x<0?-1:1):0);ctx.scale(1,sy);
+      ctx.save();ctx.translate(x,y-hop+(1-sy)*10);ctx.rotate(!r.jump&&q<.62?(q/.62)*Math.PI*2*(r.x<0?-1:1):0);ctx.scale(1,sy);
       heroSprite(0,0);ctx.restore();return;}
     ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,20,7,0,0,Math.PI*2);ctx.fill();
     const hop=spellMotion?.a.kind==='leap'?Math.sin(spellMotion.t/spellMotion.duration*Math.PI)*48:0;
@@ -1323,7 +1360,7 @@ export const ready=(async () => {
   let coopMode=false,coopHost=false,coopBackup=null,coopBusy=false,coopSession='',coopParty='',coopWorldKey='',coopRoomSerial=0,coopEnemySerial=0,coopSeq=0,coopEvents=[],coopAcks={},coopAwards=[],coopReceived=new Set(),coopPeers=[],coopLastOk=0,coopLastHost=0,coopXpTotal=0,coopXpApplied=0,coopRenderDt=1/60,coopRtt=0,coopEnemyVisual=new Map();
   const coopKey=()=>coopSession+':'+coopRoomSerial;
   const coopPose=()=>({session:coopSession,zone,key:coopHost?coopKey():coopWorldKey,x:Math.round(player.x),y:Math.round(player.y),faceX:player.faceX,faceY:player.faceY,weapon:wpn,shield:!!equip.mano2,moving:!!(keys.w||keys.a||keys.s||keys.d||keys.arrowup||keys.arrowdown||keys.arrowleft||keys.arrowright),attack:!!attackAnim,free:BAG_MAX-bag.length,events:coopHost?[]:coopEvents});
-  function coopSnapshot(){return {session:coopSession,key:coopKey(),zone,room,cx,cy,map:zone==='dungeon'?map.map(row=>row.map(r=>r?{x:r.x,y:r.y,type:r.type,state:r.state,seen:r.seen,cleared:r.cleared,n:r.n,wave:r.wave,waves:r.waves,rewarded:r.rewarded,loot:r.x===cx&&r.y===cy?r.loot:[]}:null)):null,enemies:zone==='dungeon'?enemies:[],xp:runXp,completedXp:coopXpTotal,acks:coopAcks,awards:coopAwards};}
+  function coopSnapshot(){return {session:coopSession,key:coopKey(),zone,room,cx,cy,map:zone==='dungeon'?map.map(row=>row.map(r=>r?{x:r.x,y:r.y,type:r.type,seed:r.seed,broken:r.broken,state:r.state,seen:r.seen,cleared:r.cleared,n:r.n,wave:r.wave,waves:r.waves,rewarded:r.rewarded,loot:r.x===cx&&r.y===cy?r.loot:[]}:null)):null,enemies:zone==='dungeon'?enemies:[],xp:runXp,completedXp:coopXpTotal,acks:coopAcks,awards:coopAwards};}
   function validPeer(p){return p&&['aldea','pre','dungeon'].includes(p.zone)&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1500&&p.y>=0&&p.y<=900&&Number.isFinite(p.faceX)&&Number.isFinite(p.faceY)&&typeof p.session==='string'&&p.session.length<100;}
   async function startCoop(host){
     if(coopMode||partyBusy||!cloudReady||zone==='dungeon')return;partyBusy=true;
@@ -1341,6 +1378,7 @@ export const ready=(async () => {
       let ack=coopAcks[peer.id];if(!ack||ack.session!==p.session)ack={session:p.session,seq:0};let applied=0;
       for(const ev of (Array.isArray(p.events)?p.events.slice(0,24):[])){
         if(!Number.isSafeInteger(ev.seq)||ev.seq<=ack.seq)continue;ack.seq=ev.seq;if(ev.key!==key||applied>=24)continue;
+        if(ev.kind==='prop'){breakProps(prop=>prop.id===ev.id&&Math.hypot(prop.x-p.x,prop.y-p.y)<700,Math.atan2(p.faceY,p.faceX));applied++;continue;}
         const a=Object.hasOwn(SPELLS,ev.spell)&&Number.isInteger(ev.rank)&&ev.rank>=1&&ev.rank<=5?spellSpec(ev.spell,ev.rank):null;
         if(a){if(!a.weapons.includes(p.weapon)||!Number.isFinite(ev.x)||!Number.isFinite(ev.y)||ev.x<0||ev.x>W||ev.y<0||ev.y>H||Math.hypot(ev.x-p.x,ev.y-p.y)>700)continue;a.remoteScale=clamp(Number(ev.scale)||1,1,5);
           if(ev.kind==='heal'&&a.kind==='heal'){const amount=clamp(Number(ev.amount)||0,0,a.heal*a.remoteScale/Math.max(1,Math.ceil(a.duration/a.tick))),shield=a.shield*a.remoteScale;if(Math.hypot(player.x-ev.x,player.y-ev.y)<=a.radius)applySpellHeal(amount,shield,a.shieldTime);shareSpellHeal(ev.x,ev.y,a.radius,amount,shield,a.shieldTime,peer.id);applied++;continue;}
@@ -1395,7 +1433,7 @@ export const ready=(async () => {
     const fields=Object.keys(SPELL_FIELDS).filter(k=>['mana','cd','damage','range','radius'].includes(k)||Object.hasOwn(base,k)||base.up.some(u=>Object.hasOwn(u,k)));
     const options=(xs,selected)=>xs.map(([id,n])=>'<option value="'+escHtml(id)+'" '+(String(id)===String(selected)?'selected':'')+'>'+escHtml(n)+'</option>').join('');
     const html='<div class="lab-grid"><section><label>Hechizo<select id="lab-spell">'+options(SPELL_IDS.map(id=>[id,ELEMS[SPELLS[id].element].n+' · '+SPELLS[id].n]),labSpell)+'</select></label><label>Rareza<select id="lab-rank">'+options(RANKS.slice(0,1).map((id,i)=>[i+1,RARITY[id].n]),labRank)+'</select></label><label>Arma<select id="lab-weapon">'+options(Object.keys(WEAPONS).map(id=>[id,WEAPONS[id].n+(a.weapons.includes(id)?'':' · incompatible')]),wpn)+'</select></label><p>'+escHtml(a.desc)+'</p><label><input id="lab-free" type="checkbox" '+(labFree?'checked':'')+'> Maná y enfriamiento libres</label><label><input id="lab-guide" type="checkbox" '+(labGuide?'checked':'')+'> Guías de alcance</label><p>Daño acumulado: '+labTotal.toFixed(1)+' · Desde último lanzamiento: '+labLast.toFixed(1)+'</p><p>'+escHtml(spellReason(labSpell)||'Arma compatible')+'</p><p>'+labLog.slice(0,5).map(escHtml).join('<br>')+'</p><p>Los cambios se aplican solo al hechizo y rareza elegidos. No modifican la partida normal.</p></section><section><div class="lab-fields">'+fields.map(k=>'<label>'+escHtml(SPELL_FIELDS[k])+'<input type="number" step="any" min="0" data-lab="'+k+'" value="'+a[k]+'"></label>').join('')+'</div><p id="lab-error" role="status"></p><button id="lab-default" type="button">Restaurar valores de esta rareza</button> <button id="lab-export" type="button">Exportar ajustes JSON</button><textarea id="lab-json" hidden readonly rows="4" style="width:100%"></textarea></section></div>';
-    modal('Modo tester · Laboratorio','Seleccioná cualquier hechizo, rareza y arma compatible. Modificá las cifras y volvé a la sala.',[{l:'Aplicar y volver a la sala',f:()=>{if(readLabFields())resume();}},{l:'Reiniciar objetivo y mediciones',f:()=>{if(readLabFields()){labClear();labMenu();}}},{l:'Añadir dos objetivos',off:enemies.length>1,f:()=>{if(readLabFields()){labDummy(W/2-75,H/2-55,true);labDummy(W/2+75,H/2-55,true);resume();}}},{l:'Objetivo principal a 10 PV',f:()=>{if(readLabFields()){enemies[0].hp=10;enemies[0].lastHit=elapsed;enemies[0].chained=false;resume();}}},{l:'Reducir vida a 25% (probar curación)',f:()=>{if(readLabFields()){player.hp=player.maxHp*.25;resume();}}},{l:'Simular daño de 30 PV (probar escudo)',f:()=>{if(readLabFields()){const absorbed=Math.min(30,player.shield);player.shield-=absorbed;player.hp=Math.max(1,player.hp-30+absorbed);if(player.thorns&&absorbed>0)hit(enemies[0],absorbed*player.thorns,false,'tierra');labLog.unshift('Daño simulado: '+(30-absorbed)+' · absorbido '+absorbed);labMenu();}}},{l:TESTER?'Reiniciar laboratorio':'Salir del modo tester',f:leaveLab}],html);
+    modal('Modo tester · Laboratorio','Seleccioná cualquier hechizo, rareza y arma compatible. Modificá las cifras y volvé a la sala.',[{l:'Aplicar y volver a la sala',f:()=>{if(readLabFields())resume();}},{l:'Reiniciar objetivo y mediciones',f:()=>{if(readLabFields()){labClear();labMenu();}}},{l:'Probar salas',f:()=>{labMode=false;newFloor();resume();}},{l:'Añadir dos objetivos',off:enemies.length>1,f:()=>{if(readLabFields()){labDummy(W/2-75,H/2-55,true);labDummy(W/2+75,H/2-55,true);resume();}}},{l:'Objetivo principal a 10 PV',f:()=>{if(readLabFields()){enemies[0].hp=10;enemies[0].lastHit=elapsed;enemies[0].chained=false;resume();}}},{l:'Reducir vida a 25% (probar curación)',f:()=>{if(readLabFields()){player.hp=player.maxHp*.25;resume();}}},{l:'Simular daño de 30 PV (probar escudo)',f:()=>{if(readLabFields()){const absorbed=Math.min(30,player.shield);player.shield-=absorbed;player.hp=Math.max(1,player.hp-30+absorbed);if(player.thorns&&absorbed>0)hit(enemies[0],absorbed*player.thorns,false,'tierra');labLog.unshift('Daño simulado: '+(30-absorbed)+' · absorbido '+absorbed);labMenu();}}},{l:TESTER?'Reiniciar laboratorio':'Salir del modo tester',f:leaveLab}],html);
     const change=()=>{if(!readLabFields())return;labSelect($('lab-spell').value,Number($('lab-rank').value),$('lab-weapon').value);labMenu();};
     $('lab-spell').onchange=()=>{if(!readLabFields())return;labSelect($('lab-spell').value,labRank);labMenu();};$('lab-rank').onchange=change;$('lab-weapon').onchange=change;
     $('lab-default').onclick=()=>{delete labOverrides[labSpell+':'+labRank];labMenu();};
