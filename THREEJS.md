@@ -21,3 +21,6 @@ Rediseño de aldea, pre-dungeon y salas: cobalto/índigo, luces ámbar y cian, t
 
 ## 0.23 Forgotten Ruins
 Suelo mate oscuro con textura dispersa, entradas del pre-dungeon en ruinas con antorchas y nuevo sprite de aventurero con tres vistas y lateral invertido. Armas independientes. Sin cambios de colisiones, cámara o reglas.
+
+## 0.24 Cavern Ascension
+Sprite alineado, rig de agarre por arma, manos dobles, casa del elementalista frontal y camino continuo; pre-dungeon 450 px de altura con cinco cuevas escalonadas. Sesión persistente con restauración y botón de reintento; mantener http://127.0.0.1:8000 y el mismo perfil del navegador. Solo zona 1 abierta.
