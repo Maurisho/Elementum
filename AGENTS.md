@@ -8,9 +8,12 @@ Antes de diseñar, programar o revisar una modificación gráfica con Three.js, 
 
 ## Arquitectura y compatibilidad
 
-- Elementum 0.19 utiliza JavaScript vanilla, Canvas 2D y Supabase. Los skills son documentación, no una dependencia de ejecución.
+- Las ramas Three.js utilizan TypeScript en migración, Three.js/WebGL 2 y Supabase; main conserva Canvas 2D. Los skills son documentación, no una dependencia de ejecución.
 - Mantener la estética pixel art, la cámara y controles top-down, las reglas de combate, inventarios, guardados y grupos privados.
 - No migrar automáticamente el motor ni añadir Three.js o React al juego sin una petición concreta.
 - Para experimentar con Three.js, trabajar en una rama de desarrollo separada y medir FPS, compatibilidad y claridad de efectos antes de publicar.
 - El laboratorio tester permanece separado del juego público y no modifica partidas normales.
 - Revisar la versión más reciente de cada rama antes de editar. Probar cambios y conservar respaldos. Publicar en main solo cuando corresponda.
+
+## UI/UX Pro Max
+Referencia Next Level Builder (MIT), revisión 968fb3156775cd86f2b2be8652fa25971b9ecacd: `.agents/skills/ui-ux-pro-max/SKILL.md`. Consultar para HUD, inventario, menús, accesibilidad, navegación y consistencia visual. Origen: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill. Documentación, referencias y catálogos incorporados como recursos de desarrollo, no dependencias del juego. Verificar los scripts externos antes de ejecutarlos; no ejecutar instaladores automáticamente. Preservar el arte pixel y las decisiones de juego. La copia de referencia no incluye todos los scripts y catálogos de búsqueda upstream; consultar el repositorio original para los recursos faltantes.
