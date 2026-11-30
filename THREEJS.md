@@ -18,3 +18,6 @@ Cámara y lógica intactas. Nuevo héroe pixel art, bufanda animada, armas y cri
 
 ## 0.22 Moonlit Realms
 Rediseño de aldea, pre-dungeon y salas: cobalto/índigo, luces ámbar y cian, tejados, vegetación, mosaicos, piedra, puertas y cofres. Decoración sin nuevas colisiones; rutas e interacciones originales. Vegetación y mosaicos con recorte por cámara. F8 luces, F9 estadísticas. Protagonista y combate sin cambios.
+
+## 0.23 Forgotten Ruins
+Suelo mate oscuro con textura dispersa, entradas del pre-dungeon en ruinas con antorchas y nuevo sprite de aventurero con tres vistas y lateral invertido. Armas independientes. Sin cambios de colisiones, cámara o reglas.
