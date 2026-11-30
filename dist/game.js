@@ -831,7 +831,7 @@ export const ready=(async () => {
       if(d<player.r+e.r+4&&player.invuln<=0&&!player.roll){   // invulnerable mientras salta y cae
         let dmg=e.elite?16:12;
         if(player.shield>0){const ab=Math.min(player.shield,dmg);player.shield-=ab;dmg-=ab;if(player.thorns&&ab>0)hit(e,ab*player.thorns,false,'tierra');}
-        player.hp-=dmg;sfx('hurt');player.invuln=.75;shake=7;spawnBurst(player.x,player.y,'#d76d62',8);
+        player.hp-=dmg;if(dmg>0)ctx.impacts.mark(player);sfx('hurt');player.invuln=.75;shake=7;spawnBurst(player.x,player.y,'#d76d62',8);
         if(player.hp<=0){if(coopMode&&!coopHost){player.hp=player.maxHp;player.x=W/2;player.y=H/2+80;player.invuln=2;note('Prueba cooperativa: reapareciste en la sala.');return;}player.hp=0;die();return;}
       }
     }
@@ -1013,7 +1013,8 @@ export const ready=(async () => {
   function drawPlayer(){
     const col=elems[0]?ELEMS[elems[0]].c:'#a8e8d0';
     const x=Math.round(player.x),y=Math.round(player.y);
-    if(player.invuln>0&&Math.floor(elapsed*18)%2===0)return;
+    const flash=ctx.impacts.flashAmount(player);
+    if(!flash&&player.invuln>0&&Math.floor(elapsed*18)%2===0)return;
     if(player.roll){ // salto con giro, aterriza de espaldas (aplastado) y se levanta
       const r=player.roll,hop=r.t<.3?Math.sin(r.t/.3*Math.PI)*28:0,sy=r.t<.45?1:.45+.55*Math.min(1,(r.t-.45)/.25);
       ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,20-hop*.2,7,0,0,Math.PI*2);ctx.fill();
@@ -1021,7 +1022,9 @@ export const ready=(async () => {
       heroSprite(0,0);ctx.restore();return;}
     ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,20,7,0,0,Math.PI*2);ctx.fill();
     const hop=spellMotion?.a.kind==='leap'?Math.sin(spellMotion.t/spellMotion.duration*Math.PI)*48:0;
+    const flashState=ctx.beginHitFlash(flash);
     heroSprite(x,y-hop);
+    ctx.endHitFlash(flashState);
     drawHeld(x,y-hop);
     if(holdAtk&&running&&wpn!=='arco'){ // mantener el ataque: muestra rango/área del arma (el arco no)
       const w=WEAPONS[wpn],a0=Math.atan2(player.faceY,player.faceX)-(w.proj?.08:w.arc>=6?0:w.arc/2);

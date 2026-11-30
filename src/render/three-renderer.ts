@@ -92,7 +92,8 @@ export class ThreePixelRenderer{
       this.composer=new EffectComposer(this.renderer,new THREE.WebGLRenderTarget(this.width,this.height,{type:THREE.HalfFloatType,depthBuffer:false}));
       this.composer.addPass(new RenderPass(this.scene,this.camera));
       this.bloomPass=new UnrealBloomPass(new THREE.Vector2(this.width,this.height),.48,.24,1.08);
-      this.composer.addPass(this.bloomPass);this.composer.addPass(new OutputPass());
+      this.outputPass=new OutputPass();
+      this.composer.addPass(this.bloomPass);this.composer.addPass(this.outputPass);
     }catch(error){console.warn('Bloom unavailable',error);this.composer?.dispose();this.composer=null;this.bloomEnabled=false;}
   }
   toggleBloom(){if(this.composer)this.bloomEnabled=!this.bloomEnabled;}
@@ -151,6 +152,6 @@ export class ThreePixelRenderer{
   glyph(ch,bold){const p=bold?'b':'n';return this.atlas.map.get(p+ch)||this.atlas.map.get(p+'?');}
   measureText(value){const {size,bold}=this.fontInfo();let width=0;for(const ch of String(value))width+=(this.glyph(ch,bold)?.advance||FONT*.6)*size/FONT;return {width};}
   fillText(value,x,y){const {size,bold}=this.fontInfo(),s=size/FONT,c=rgba(this.fillStyle),str=String(value),width=this.measureText(str).width;if(this.textAlign==='center')x-=width/2;else if(this.textAlign==='right'||this.textAlign==='end')x-=width;for(const ch of str){const g=this.glyph(ch,bold);if(!g)continue;if(ch!==' ')this.rectColor(x-3*s,y-29*s,CELL_W*s,CELL_H*s,c,[g.x/ATLAS_W,g.y/ATLAS_H,(g.x+CELL_W)/ATLAS_W,(g.y+CELL_H)/ATLAS_H]);x+=g.advance*s;}}
-  dispose(){this.bloomPass?.dispose();this.composer?.dispose();this.geometry.dispose();this.material.dispose();this.atlas.texture.dispose();this.renderer.dispose();this.stats.remove();}
+  dispose(){this.outputPass?.dispose();this.bloomPass?.dispose();this.composer?.dispose();this.geometry.dispose();this.material.dispose();this.atlas.texture.dispose();this.renderer.dispose();this.stats.remove();}
 }
 export async function createRenderer(canvas){const atlas=await createGlyphAtlas();try{return new ThreePixelRenderer(canvas,atlas);}catch(e){atlas.texture.dispose();throw e;}}
