@@ -1,0 +1,79 @@
+{
+  "frames": [
+    {
+      "filename": "fuente_1",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 112,
+        "h": 112
+      },
+      "duration": 125
+    },
+    {
+      "filename": "fuente_2",
+      "frame": {
+        "x": 112,
+        "y": 0,
+        "w": 112,
+        "h": 112
+      },
+      "duration": 125
+    },
+    {
+      "filename": "fuente_3",
+      "frame": {
+        "x": 224,
+        "y": 0,
+        "w": 112,
+        "h": 112
+      },
+      "duration": 125
+    },
+    {
+      "filename": "fuente_4",
+      "frame": {
+        "x": 336,
+        "y": 0,
+        "w": 112,
+        "h": 112
+      },
+      "duration": 125
+    },
+    {
+      "filename": "fuente_5",
+      "frame": {
+        "x": 448,
+        "y": 0,
+        "w": 112,
+        "h": 112
+      },
+      "duration": 125
+    },
+    {
+      "filename": "fuente_6",
+      "frame": {
+        "x": 560,
+        "y": 0,
+        "w": 112,
+        "h": 112
+      },
+      "duration": 125
+    }
+  ],
+  "meta": {
+    "image": "fuente.png",
+    "size": {
+      "w": 672,
+      "h": 112
+    },
+    "frameTags": [
+      {
+        "name": "flujo",
+        "to": 5,
+        "direction": "forward",
+        "from": 0
+      }
+    ]
+  }
+}

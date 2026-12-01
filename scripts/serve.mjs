@@ -10,7 +10,7 @@ const server=http.createServer(async(req,res)=>{
   try{
     const u=new URL(req.url,url),p=decodeURIComponent(u.pathname),requested=p==='/'?'/index.html':p;
     const file=path.resolve(root,'.'+requested);
-    if(!file.startsWith(root+path.sep)||!/^\/(index\.html|assets\/hero(?:-walk|-actions)?\.png|dist\/[^.][\w/.-]*\.js)$/.test(requested)){res.writeHead(404);res.end('Not found');return;}
+    if(!file.startsWith(root+path.sep)||!/^\/(index\.html|assets\/decoraciones\/(?:norte|sur|este|oeste|fuente)\.(?:png|json)|assets\/hero(?:-walk|-actions)?\.png|dist\/[^.][\w/.-]*\.js)$/.test(requested)){res.writeHead(404);res.end('Not found');return;}
     const content=await fs.readFile(file);res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'});res.end(content);
   }catch{res.writeHead(404);res.end('Not found');}
 });

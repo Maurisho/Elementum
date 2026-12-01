@@ -1,0 +1,103 @@
+{
+  "frames": [
+    {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 54,
+        "h": 35
+      },
+      "duration": 120
+    },
+    {
+      "frame": {
+        "x": 54,
+        "y": 0,
+        "w": 54,
+        "h": 35
+      },
+      "duration": 65
+    },
+    {
+      "frame": {
+        "x": 108,
+        "y": 0,
+        "w": 54,
+        "h": 35
+      },
+      "duration": 65
+    },
+    {
+      "frame": {
+        "x": 162,
+        "y": 0,
+        "w": 54,
+        "h": 35
+      },
+      "duration": 65
+    },
+    {
+      "frame": {
+        "x": 216,
+        "y": 0,
+        "w": 54,
+        "h": 35
+      },
+      "duration": 65
+    },
+    {
+      "frame": {
+        "x": 270,
+        "y": 0,
+        "w": 54,
+        "h": 35
+      },
+      "duration": 80
+    },
+    {
+      "frame": {
+        "x": 324,
+        "y": 0,
+        "w": 54,
+        "h": 35
+      },
+      "duration": 85
+    },
+    {
+      "frame": {
+        "x": 378,
+        "y": 0,
+        "w": 54,
+        "h": 35
+      },
+      "duration": 120
+    }
+  ],
+  "meta": {
+    "image": "norte.png",
+    "size": {
+      "w": 432,
+      "h": 35
+    },
+    "frameTags": [
+      {
+        "name": "abierta",
+        "from": 0,
+        "to": 0,
+        "direction": "forward"
+      },
+      {
+        "name": "cierre",
+        "from": 1,
+        "to": 6,
+        "direction": "forward"
+      },
+      {
+        "name": "cerrada",
+        "from": 7,
+        "to": 7,
+        "direction": "forward"
+      }
+    ]
+  }
+}

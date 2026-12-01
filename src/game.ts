@@ -1,4 +1,5 @@
-import {courtyard,battlements,paradeFountain} from './bastion.js';
+import {loadDecoration, frameAt} from './decorations.js';
+import {courtyard,battlements} from './bastion.js';
 // @ts-nocheck — original simulation migrated incrementally.
 
 import { publishedRooms } from './published-rooms.js';
@@ -10,6 +11,12 @@ export const ready=(async () => {
   ctx.imageSmoothingEnabled=false;
   await ctx.loadHeroSheet(new URL('../assets/hero-actions.png', import.meta.url).href);
   const W=canvas.width,H=canvas.height,tile=48,keys={};
+  const [north,south,west,east,fountain]=await Promise.all(
+    ['norte','sur','oeste','este','fuente'].map(name=>loadDecoration(ctx,name))
+  );
+  const gates={n:north,s:south,w:west,e:east};
+  const gateTimes=new Map();
+  const basin={x:W/2-110,y:H/2-65,rx:51,ry:22};
   // hands: 1 = una mano (permite escudo en la mano izquierda), 2 = dos manos (ocupa ambas).
   const WEAPONS={
     espada_corta:{n:'Espada corta',hands:1,reach:62,arc:1.7,as:2.4,dmg:12,crit:.08},
@@ -404,7 +411,9 @@ export const ready=(async () => {
     }
     return terrainCache.get(rr);
   }
-  function floorClear(x,y,r=10){const layout=terrain();return !layout||clearAt(layout,x,y,r);}
+  function floorClear(x,y,r=10){const layout=terrain();
+    if(layout && curRoom().type==='start' && Math.hypot((x-basin.x)/(basin.rx+r),(y-basin.y)/(basin.ry+r))<1)return false;
+    return !layout||clearAt(layout,x,y,r);}
   function breakProps(test,angle){
     const layout=terrain();if(!layout)return;
     const rr=curRoom();
@@ -673,7 +682,7 @@ export const ready=(async () => {
     return grid;
   }
   function newFloor(){map=generateFloor(room);cx=4;cy=4;player.x=W/2;player.y=H/2+80;enterRoom();}
-  function enterRoom(){ctx.impacts.clear();
+  function enterRoom(){gateTimes.clear();ctx.impacts.clear();
     spellAim=null;spellZones=[];spellWalls=[];spellTexts=[];spellMotion=null;spellTrails=[];fallingFx=[];
     if(coopMode&&coopHost)coopRoomSerial++;
     const rr=curRoom();rr.seen=true;if(rr.state==='no_visitada')rr.state='visitada';sfx('door');projectiles=[];fx=[];particles=[];enemies=[];loot=rr.loot;player.roll=null;cancelAttack();
@@ -683,9 +692,9 @@ export const ready=(async () => {
   function tryDoors(mx,my){
     if(labMode)return;
     if(coopMode&&!coopHost)return;
-    if(fade.dir||enemies.length||curRoom().state==='activa'||curRoom().type==='final')return;
+    if(fade.dir||enemies.length||curRoom().state==='activa')return;
     const d=doors();let k=null;if(d.n&&my<0&&player.y<=87&&Math.abs(player.x-W/2)<28)k='n';else if(d.s&&my>0&&player.y>=H-67&&Math.abs(player.x-W/2)<28)k='s';else if(d.w&&mx<0&&player.x<=72&&Math.abs(player.y-H/2)<28)k='w';else if(d.e&&mx>0&&player.x>=W-72&&Math.abs(player.y-H/2)<28)k='e';
-    if(!k)return;const [dx,dy]=DIRS[k];const next=roomAt(cx+dx,cy+dy);if(next.type==='final'&&!finalUnlocked()){if(!toast||performance.now()>=toast.until)note('Derrotá a los enemigos de las demás salas primero');return;}transition(()=>{cx+=dx;cy+=dy;if(k==='n'){player.x=W/2;player.y=H-105;}if(k==='s'){player.x=W/2;player.y=105;}if(k==='w'){player.x=W-105;player.y=H/2;}if(k==='e'){player.x=105;player.y=H/2;}enterRoom();},7.5);
+    if(!k)return;const [dx,dy]=DIRS[k];const next=roomAt(cx+dx,cy+dy);if(next.type==='final'&&!finalUnlocked()){if(!toast||performance.now()>=toast.until)note('Derrotá a los enemigos de las demás salas primero');return;}if(gateTimes.get(k)>0)return;transition(()=>{cx+=dx;cy+=dy;if(k==='n'){player.x=W/2;player.y=H-105;}if(k==='s'){player.x=W/2;player.y=105;}if(k==='w'){player.x=W-105;player.y=H/2;}if(k==='e'){player.x=105;player.y=H/2;}enterRoom();},7.5);
   }
   function drawMinimap(){
     const visible=rooms().filter(r=>r.seen||Object.values(DIRS).some(([dx,dy])=>roomAt(r.x+dx,r.y+dy)?.seen));if(!visible.length)return;
@@ -694,8 +703,30 @@ export const ready=(async () => {
     for(const r of visible){const [x,y]=pos(r);for(const [dx,dy] of [[1,0],[0,1]]){const q=roomAt(r.x+dx,r.y+dy);if(q&&visible.includes(q)){rect(x+9,y+8,dx?step+2:3,dy?step+2:3,'#647078');}}}
     for(const r of visible){const [x,y]=pos(r);rect(x,y,19,19,r.seen?(r.state==='completada'?'#66896b':r.state==='activa'?'#b7634b':'#75848d'):'#313a44');if(r.type==='treasure'){rect(x+3,y+6,13,9,'#b78c44');rect(x+3,y+5,13,3,'#edc16e');rect(x+8,y+8,3,4,'#fff0bb');}if(r.type==='final')skullSprite(x+9,y+9,1);if(r.type==='start')rect(x+7,y+7,5,5,'#c6d3e2');if(r.x===cx&&r.y===cy){ctx.strokeStyle='#fff0bb';ctx.lineWidth=2;ctx.strokeRect(x-1,y-1,21,21);}}
   }
-  function gateArt(x,y,w,h,blocked,vertical){rect(x,y,w,h,'#121b3b');rect(x+2,y+2,w-4,h-4,'#293361');const c=blocked?'#c76483':'#5bdde9';if(vertical){for(let i=0;i<5;i++)stoneBlock(x+i*w/5,y,w/5-1,9,13);rect(x+3,y+8,5,h-10,'#697db2');rect(x+w-8,y+8,5,h-10,'#697db2');if(blocked)for(let i=1;i<6;i++){const xx=x+i*w/6;rect(xx,y+10,3,h-14,'#774b80');rect(xx,y+10,1,h-14,c);}else{rect(x+12,y+h-7,w-24,2,c);runeDiamond(x+w/2,y+h/2,c,9);}}else{for(let i=0;i<5;i++)stoneBlock(x,y+i*h/5,9,h/5-1,13);rect(x+8,y+3,w-10,5,'#697db2');rect(x+8,y+h-8,w-10,5,'#697db2');if(blocked)for(let i=1;i<6;i++){const yy=y+i*h/6;rect(x+10,yy,w-14,3,'#774b80');rect(x+10,yy,w-14,1,c);}else{rect(x+w-7,y+12,2,h-24,c);runeDiamond(x+w/2,y+h/2,c,9);}}ctx.strokeStyle=c;ctx.lineWidth=2;ctx.strokeRect(x+4,y+4,w-8,h-8);}
-  function drawDoors(){const locked=curRoom().state==='activa'||curRoom().type==='final',d=doors();const Z={n:[W/2-40,0,80,47],s:[W/2-40,H-40,80,40],w:[0,H/2-40,47,80],e:[W-47,H/2-40,47,80]};for(const k in Z){if(!d[k])continue;const z=Z[k],v=DIRS[k],next=roomAt(cx+v[0],cy+v[1]),blocked=locked||(next.type==='final'&&!finalUnlocked());gateArt(...z,blocked,k==='n'||k==='s');}}
+  function updateDoors(dt){
+    const exits=doors(), rr=curRoom();
+    for(const k of Object.keys(gates)){
+      if(!exits[k])continue;
+      const [dx,dy]=DIRS[k],next=roomAt(cx+dx,cy+dy);
+      const sealed=next.type==='final'&&!finalUnlocked();
+      const locked=rr.state==='activa'||sealed;
+      const duration=gates[k].closingDuration;
+      const current=gateTimes.get(k)??(sealed?duration:0);
+      gateTimes.set(k,clamp(current+(locked?1:-1)*dt*1000,0,duration));
+    }
+  }
+  function drawDoors(){
+    const exits=doors();
+    for(const k of Object.keys(gates)){
+      if(!exits[k])continue;
+      const atlas=gates[k],t=gateTimes.get(k)??0;
+      const index=t<=0?0:t>=atlas.closingDuration?atlas.frames.length-1:frameAt(atlas.closing,t)+1;
+      const sprite=atlas.frames[index],w=sprite.width*1.5,h=sprite.height*1.5;
+      const x=k==='w'?0:k==='e'?W-w:(W-w)/2;
+      const y=k==='n'?0:k==='s'?H-h:(H-h)/2;
+      ctx.drawImage(sprite,Math.round(x),Math.round(y),w,h);
+    }
+  }
   // ---- Nivel máximo 40. XP para pasar de L a L+1: crece x1,7 por nivel hasta el 5 (100, 170, 289, 491, 835…) y luego más suave.
   const MAXFLOORS=5,MAXLVL=40;
   const xpNeed=L=>L<=5?[32,56,96,160,260][L-1]:Math.round(260*Math.pow(L/5,3));
@@ -921,7 +952,7 @@ export const ready=(async () => {
     if(!running||fade.dir)return;
     ctx.impacts.tick(dt);
     rollCd=Math.max(0,rollCd-dt);
-    elapsed+=dt;attackCooldown=Math.max(0,attackCooldown-dt);attackTimer=Math.max(0,attackTimer-dt);
+    elapsed+=dt;if(zone==='dungeon')updateDoors(dt);attackCooldown=Math.max(0,attackCooldown-dt);attackTimer=Math.max(0,attackTimer-dt);
     player.invuln=Math.max(0,player.invuln-dt);shake=Math.max(0,shake-dt*20);
     for(const id in spellCd)spellCd[id]=Math.max(0,spellCd[id]-dt);player.mana=Math.min(player.maxMana,player.mana+(zone==='dungeon'?7:30)*dt);
     if(player.shield>0){player.shieldT-=dt;if(player.shieldT<=0){player.shield=0;player.thorns=0;}}
@@ -988,8 +1019,11 @@ export const ready=(async () => {
     const rr=curRoom(),accent=rr.type==='final'?'#e883aa':rr.type==='treasure'?'#ffc678':'#58d8eb';rect(0,0,W,H,NEON.ink);
     const seed=cx*31+cy*47;
     courtyard(rect,W,H,seed);
-    if(rr.type==='start')paradeFountain(rect,W/2-110,H/2-65,elapsed);
     drawTerrain(terrain(),rr.broken||0,rect);
+    if(rr.type==='start'){
+      const sprite=fountain.frames[frameAt(fountain.durations,(elapsed*1000)%fountain.duration)];
+      ctx.drawImage(sprite,basin.x-56,basin.y-81,112,112);
+    }
     battlements(rect,W,H,seed);
     if(rr.type==='treasure'||rr.type==='final'){ctx.save();ctx.globalAlpha=.17;runeDiamond(W/2,H/2,accent,42);ctx.restore();}drawDoors();drawRoomFeature();
   }
@@ -1467,7 +1501,7 @@ export const ready=(async () => {
     if(w.zone==='dungeon'&&(!Array.isArray(w.map)||!Array.isArray(w.enemies)||!Number.isInteger(w.cx)||!Number.isInteger(w.cy)||!w.map[w.cy]?.[w.cx]))return;
     const changing=w.zone==='dungeon'&&(zone!=='dungeon'||coopWorldKey!==w.key);
     if(w.zone==='dungeon'){
-      if(changing){ctx.impacts.clear();spellAim=null;spellZones=[];spellWalls=[];spellTexts=[];spellMotion=null;spellTrails=[];fallingFx=[];coopEnemyVisual.clear();menu=null;close();zone='dungeon';WW=W;WH=H;player.x=W/2;player.y=H/2+80;player.roll=null;cancelAttack();projectiles=[];particles=[];fx=[];fade.dir=0;fade.a=0;near=null;}
+      if(changing){gateTimes.clear();ctx.impacts.clear();spellAim=null;spellZones=[];spellWalls=[];spellTexts=[];spellMotion=null;spellTrails=[];fallingFx=[];coopEnemyVisual.clear();menu=null;close();zone='dungeon';WW=W;WH=H;player.x=W/2;player.y=H/2+80;player.roll=null;cancelAttack();projectiles=[];particles=[];fx=[];fade.dir=0;fade.a=0;near=null;}
       room=w.room;cx=w.cx;cy=w.cy;map=w.map;const previousHp=new Map(enemies.map(e=>[e.netId,e.hp]));const visual=new Map();for(const e of w.enemies){if(!changing&&previousHp.has(e.netId)&&e.hp<previousHp.get(e.netId)&&ctx.impacts.flashAmount(e.netId)===0)impactVisual(e,null,false);const prev=coopEnemyVisual.get(e.netId);visual.set(e.netId,prev?{x:prev.x,y:prev.y}:{x:e.x,y:e.y});}coopEnemyVisual=visual;enemies=w.enemies;loot=curRoom().loot;runXp=Number(w.xp)||0;
     }else if(zone==='dungeon'){coopEnemyVisual.clear();goZone(w.zone,'dungeon');runXp=0;resume();}
     coopWorldKey=w.key;

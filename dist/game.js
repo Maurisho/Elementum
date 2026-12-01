@@ -1,4 +1,5 @@
-import { courtyard, battlements, paradeFountain } from './bastion.js';
+import { loadDecoration, frameAt } from './decorations.js';
+import { courtyard, battlements } from './bastion.js';
 // @ts-nocheck — original simulation migrated incrementally.
 import { publishedRooms } from './published-rooms.js';
 import { createRenderer } from './render/three-renderer.js';
@@ -9,6 +10,10 @@ export const ready = (async () => {
     ctx.imageSmoothingEnabled = false;
     await ctx.loadHeroSheet(new URL('../assets/hero-actions.png', import.meta.url).href);
     const W = canvas.width, H = canvas.height, tile = 48, keys = {};
+    const [north, south, west, east, fountain] = await Promise.all(['norte', 'sur', 'oeste', 'este', 'fuente'].map(name => loadDecoration(ctx, name)));
+    const gates = { n: north, s: south, w: west, e: east };
+    const gateTimes = new Map();
+    const basin = { x: W / 2 - 110, y: H / 2 - 65, rx: 51, ry: 22 };
     // hands: 1 = una mano (permite escudo en la mano izquierda), 2 = dos manos (ocupa ambas).
     const WEAPONS = {
         espada_corta: { n: 'Espada corta', hands: 1, reach: 62, arc: 1.7, as: 2.4, dmg: 12, crit: .08 },
@@ -1046,7 +1051,12 @@ export const ready = (async () => {
         }
         return terrainCache.get(rr);
     }
-    function floorClear(x, y, r = 10) { const layout = terrain(); return !layout || clearAt(layout, x, y, r); }
+    function floorClear(x, y, r = 10) {
+        const layout = terrain();
+        if (layout && curRoom().type === 'start' && Math.hypot((x - basin.x) / (basin.rx + r), (y - basin.y) / (basin.ry + r)) < 1)
+            return false;
+        return !layout || clearAt(layout, x, y, r);
+    }
     function breakProps(test, angle) {
         const layout = terrain();
         if (!layout)
@@ -1991,6 +2001,7 @@ export const ready = (async () => {
     }
     function newFloor() { map = generateFloor(room); cx = 4; cy = 4; player.x = W / 2; player.y = H / 2 + 80; enterRoom(); }
     function enterRoom() {
+        gateTimes.clear();
         ctx.impacts.clear();
         spellAim = null;
         spellZones = [];
@@ -2026,7 +2037,7 @@ export const ready = (async () => {
             return;
         if (coopMode && !coopHost)
             return;
-        if (fade.dir || enemies.length || curRoom().state === 'activa' || curRoom().type === 'final')
+        if (fade.dir || enemies.length || curRoom().state === 'activa')
             return;
         const d = doors();
         let k = null;
@@ -2047,6 +2058,8 @@ export const ready = (async () => {
                 note('Derrotá a los enemigos de las demás salas primero');
             return;
         }
+        if (gateTimes.get(k) > 0)
+            return;
         transition(() => { cx += dx; cy += dy; if (k === 'n') {
             player.x = W / 2;
             player.y = H - 105;
@@ -2096,44 +2109,32 @@ export const ready = (async () => {
             }
         }
     }
-    function gateArt(x, y, w, h, blocked, vertical) { rect(x, y, w, h, '#121b3b'); rect(x + 2, y + 2, w - 4, h - 4, '#293361'); const c = blocked ? '#c76483' : '#5bdde9'; if (vertical) {
-        for (let i = 0; i < 5; i++)
-            stoneBlock(x + i * w / 5, y, w / 5 - 1, 9, 13);
-        rect(x + 3, y + 8, 5, h - 10, '#697db2');
-        rect(x + w - 8, y + 8, 5, h - 10, '#697db2');
-        if (blocked)
-            for (let i = 1; i < 6; i++) {
-                const xx = x + i * w / 6;
-                rect(xx, y + 10, 3, h - 14, '#774b80');
-                rect(xx, y + 10, 1, h - 14, c);
-            }
-        else {
-            rect(x + 12, y + h - 7, w - 24, 2, c);
-            runeDiamond(x + w / 2, y + h / 2, c, 9);
+    function updateDoors(dt) {
+        const exits = doors(), rr = curRoom();
+        for (const k of Object.keys(gates)) {
+            if (!exits[k])
+                continue;
+            const [dx, dy] = DIRS[k], next = roomAt(cx + dx, cy + dy);
+            const sealed = next.type === 'final' && !finalUnlocked();
+            const locked = rr.state === 'activa' || sealed;
+            const duration = gates[k].closingDuration;
+            const current = gateTimes.get(k) ?? (sealed ? duration : 0);
+            gateTimes.set(k, clamp(current + (locked ? 1 : -1) * dt * 1000, 0, duration));
         }
     }
-    else {
-        for (let i = 0; i < 5; i++)
-            stoneBlock(x, y + i * h / 5, 9, h / 5 - 1, 13);
-        rect(x + 8, y + 3, w - 10, 5, '#697db2');
-        rect(x + 8, y + h - 8, w - 10, 5, '#697db2');
-        if (blocked)
-            for (let i = 1; i < 6; i++) {
-                const yy = y + i * h / 6;
-                rect(x + 10, yy, w - 14, 3, '#774b80');
-                rect(x + 10, yy, w - 14, 1, c);
-            }
-        else {
-            rect(x + w - 7, y + 12, 2, h - 24, c);
-            runeDiamond(x + w / 2, y + h / 2, c, 9);
+    function drawDoors() {
+        const exits = doors();
+        for (const k of Object.keys(gates)) {
+            if (!exits[k])
+                continue;
+            const atlas = gates[k], t = gateTimes.get(k) ?? 0;
+            const index = t <= 0 ? 0 : t >= atlas.closingDuration ? atlas.frames.length - 1 : frameAt(atlas.closing, t) + 1;
+            const sprite = atlas.frames[index], w = sprite.width * 1.5, h = sprite.height * 1.5;
+            const x = k === 'w' ? 0 : k === 'e' ? W - w : (W - w) / 2;
+            const y = k === 'n' ? 0 : k === 's' ? H - h : (H - h) / 2;
+            ctx.drawImage(sprite, Math.round(x), Math.round(y), w, h);
         }
-    } ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.strokeRect(x + 4, y + 4, w - 8, h - 8); }
-    function drawDoors() { const locked = curRoom().state === 'activa' || curRoom().type === 'final', d = doors(); const Z = { n: [W / 2 - 40, 0, 80, 47], s: [W / 2 - 40, H - 40, 80, 40], w: [0, H / 2 - 40, 47, 80], e: [W - 47, H / 2 - 40, 47, 80] }; for (const k in Z) {
-        if (!d[k])
-            continue;
-        const z = Z[k], v = DIRS[k], next = roomAt(cx + v[0], cy + v[1]), blocked = locked || (next.type === 'final' && !finalUnlocked());
-        gateArt(...z, blocked, k === 'n' || k === 's');
-    } }
+    }
     // ---- Nivel máximo 40. XP para pasar de L a L+1: crece x1,7 por nivel hasta el 5 (100, 170, 289, 491, 835…) y luego más suave.
     const MAXFLOORS = 5, MAXLVL = 40;
     const xpNeed = L => L <= 5 ? [32, 56, 96, 160, 260][L - 1] : Math.round(260 * Math.pow(L / 5, 3));
@@ -2801,6 +2802,8 @@ export const ready = (async () => {
         ctx.impacts.tick(dt);
         rollCd = Math.max(0, rollCd - dt);
         elapsed += dt;
+        if (zone === 'dungeon')
+            updateDoors(dt);
         attackCooldown = Math.max(0, attackCooldown - dt);
         attackTimer = Math.max(0, attackTimer - dt);
         player.invuln = Math.max(0, player.invuln - dt);
@@ -3106,9 +3109,11 @@ export const ready = (async () => {
         rect(0, 0, W, H, NEON.ink);
         const seed = cx * 31 + cy * 47;
         courtyard(rect, W, H, seed);
-        if (rr.type === 'start')
-            paradeFountain(rect, W / 2 - 110, H / 2 - 65, elapsed);
         drawTerrain(terrain(), rr.broken || 0, rect);
+        if (rr.type === 'start') {
+            const sprite = fountain.frames[frameAt(fountain.durations, (elapsed * 1000) % fountain.duration)];
+            ctx.drawImage(sprite, basin.x - 56, basin.y - 81, 112, 112);
+        }
         battlements(rect, W, H, seed);
         if (rr.type === 'treasure' || rr.type === 'final') {
             ctx.save();
@@ -4630,6 +4635,7 @@ export const ready = (async () => {
         const changing = w.zone === 'dungeon' && (zone !== 'dungeon' || coopWorldKey !== w.key);
         if (w.zone === 'dungeon') {
             if (changing) {
+                gateTimes.clear();
                 ctx.impacts.clear();
                 spellAim = null;
                 spellZones = [];

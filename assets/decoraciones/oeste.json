@@ -1,0 +1,103 @@
+{
+  "frames": [
+    {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 35,
+        "h": 54
+      },
+      "duration": 120
+    },
+    {
+      "frame": {
+        "x": 35,
+        "y": 0,
+        "w": 35,
+        "h": 54
+      },
+      "duration": 65
+    },
+    {
+      "frame": {
+        "x": 70,
+        "y": 0,
+        "w": 35,
+        "h": 54
+      },
+      "duration": 65
+    },
+    {
+      "frame": {
+        "x": 105,
+        "y": 0,
+        "w": 35,
+        "h": 54
+      },
+      "duration": 65
+    },
+    {
+      "frame": {
+        "x": 140,
+        "y": 0,
+        "w": 35,
+        "h": 54
+      },
+      "duration": 65
+    },
+    {
+      "frame": {
+        "x": 175,
+        "y": 0,
+        "w": 35,
+        "h": 54
+      },
+      "duration": 80
+    },
+    {
+      "frame": {
+        "x": 210,
+        "y": 0,
+        "w": 35,
+        "h": 54
+      },
+      "duration": 85
+    },
+    {
+      "frame": {
+        "x": 245,
+        "y": 0,
+        "w": 35,
+        "h": 54
+      },
+      "duration": 120
+    }
+  ],
+  "meta": {
+    "image": "oeste.png",
+    "size": {
+      "w": 280,
+      "h": 54
+    },
+    "frameTags": [
+      {
+        "name": "abierta",
+        "from": 0,
+        "to": 0,
+        "direction": "forward"
+      },
+      {
+        "name": "cierre",
+        "from": 1,
+        "to": 6,
+        "direction": "forward"
+      },
+      {
+        "name": "cerrada",
+        "from": 7,
+        "to": 7,
+        "direction": "forward"
+      }
+    ]
+  }
+}
