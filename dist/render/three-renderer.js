@@ -80,14 +80,14 @@ export class ThreePixelRenderer {
         this.lightData = Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4());
         this.lightColors = Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3());
         this.material = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
-            uniforms: { heroSheet: { value: null }, atlas: { value: atlas.texture }, ambient: { value: 1 }, hdrEnabled: { value: 0 }, lightData: { value: this.lightData }, lightColors: { value: this.lightColors } },
+            uniforms: { floorSheet: { value: null }, heroSheet: { value: null }, atlas: { value: atlas.texture }, ambient: { value: 1 }, hdrEnabled: { value: 0 }, lightData: { value: this.lightData }, lightColors: { value: this.lightColors } },
             vertexShader: `
         attribute vec4 pixelColor; attribute vec2 atlasUV; attribute float worldFlag;
         varying vec4 vColor; varying vec2 vUV; varying vec2 vScreen; varying float vWorld;
         void main(){vColor=pixelColor;vUV=atlasUV;vScreen=vec2(position.x,-position.y);vWorld=worldFlag;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
       `,
             fragmentShader: `
-        uniform sampler2D heroSheet; uniform sampler2D atlas; uniform float ambient; uniform float hdrEnabled; uniform vec4 lightData[8]; uniform vec3 lightColors[8];
+        uniform sampler2D floorSheet; uniform sampler2D heroSheet; uniform sampler2D atlas; uniform float ambient; uniform float hdrEnabled; uniform vec4 lightData[8]; uniform vec3 lightColors[8];
         varying vec4 vColor; varying vec2 vUV; varying vec2 vScreen; varying float vWorld;
         vec3 toLinear(vec3 c){return mix(c/12.92,pow(max((c+0.055)/1.055,vec3(0.0)),vec3(2.4)),step(vec3(0.04045),c));}
         void main(){
@@ -118,7 +118,7 @@ export class ThreePixelRenderer {
             return;
           }
           bool hero=vUV.x>=2.0;
-          vec4 texel=hero?texture2D(heroSheet,vUV-vec2(2.0,0.0)):texture2D(atlas,vUV);
+          vec4 texel=vUV.x>=4.0?texture2D(floorSheet,vUV-vec2(4.0,0.0)):hero?texture2D(heroSheet,vUV-vec2(2.0,0.0)):texture2D(atlas,vUV);
           float alpha=texel.a*vColor.a;if(alpha<0.003)discard;
           vec3 color=hero?texel.rgb:vColor.rgb;
           if((vWorld>.5&&vWorld<1.5)||(vWorld>=4.0&&vWorld<5.01)){vec3 light=vec3(ambient);for(int i=0;i<8;i++){vec4 l=lightData[i];float f=max(0.,1.-length(vScreen-l.xy)/max(1.,l.z));light+=lightColors[i]*f*f*l.w;}color=clamp(color*light,0.,1.);}
@@ -344,12 +344,12 @@ export class ThreePixelRenderer {
             }
         }
     } }
-    async loadHeroSheet(url) {
+    async loadHeroSheet(url, uniform = 'heroSheet') {
         const sheet = await new THREE.TextureLoader().loadAsync(url);
         sheet.flipY = false;
         sheet.minFilter = sheet.magFilter = THREE.NearestFilter;
         sheet.generateMipmaps = false;
-        this.material.uniforms.heroSheet.value = sheet;
+        this.material.uniforms[uniform].value = sheet;
     }
     compileSprite(art) { const runs = []; for (let y = 0; y < art.length; y++) {
         const row = art[y];
@@ -380,7 +380,7 @@ export class ThreePixelRenderer {
             this.rectColor(x - 3 * s, y - 29 * s, CELL_W * s, CELL_H * s, c, [g.x / ATLAS_W, g.y / ATLAS_H, (g.x + CELL_W) / ATLAS_W, (g.y + CELL_H) / ATLAS_H]);
         x += g.advance * s;
     } }
-    dispose() { this.outputPass?.dispose(); this.bloomPass?.dispose(); this.composer?.dispose(); this.geometry.dispose(); this.material.uniforms.heroSheet.value?.dispose(); this.material.dispose(); this.atlas.texture.dispose(); this.renderer.dispose(); this.stats.remove(); }
+    dispose() { this.outputPass?.dispose(); this.bloomPass?.dispose(); this.composer?.dispose(); this.geometry.dispose(); this.material.uniforms.floorSheet.value?.dispose(); this.material.uniforms.heroSheet.value?.dispose(); this.material.dispose(); this.atlas.texture.dispose(); this.renderer.dispose(); this.stats.remove(); }
 }
 export async function createRenderer(canvas) { const atlas = await createGlyphAtlas(); try {
     return new ThreePixelRenderer(canvas, atlas);

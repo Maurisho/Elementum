@@ -42,14 +42,14 @@ export class ThreePixelRenderer{
     this.scene=new THREE.Scene();this.camera=new THREE.OrthographicCamera(0,this.width,0,-this.height,.1,100);this.camera.position.z=10;
     this.lightData=Array.from({length:MAX_LIGHTS},()=>new THREE.Vector4());this.lightColors=Array.from({length:MAX_LIGHTS},()=>new THREE.Vector3());
     this.material=new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,toneMapped:false,
-      uniforms:{heroSheet:{value:null},atlas:{value:atlas.texture},ambient:{value:1},hdrEnabled:{value:0},lightData:{value:this.lightData},lightColors:{value:this.lightColors}},
+      uniforms:{floorSheet:{value:null},heroSheet:{value:null},atlas:{value:atlas.texture},ambient:{value:1},hdrEnabled:{value:0},lightData:{value:this.lightData},lightColors:{value:this.lightColors}},
       vertexShader:`
         attribute vec4 pixelColor; attribute vec2 atlasUV; attribute float worldFlag;
         varying vec4 vColor; varying vec2 vUV; varying vec2 vScreen; varying float vWorld;
         void main(){vColor=pixelColor;vUV=atlasUV;vScreen=vec2(position.x,-position.y);vWorld=worldFlag;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
       `,
       fragmentShader:`
-        uniform sampler2D heroSheet; uniform sampler2D atlas; uniform float ambient; uniform float hdrEnabled; uniform vec4 lightData[8]; uniform vec3 lightColors[8];
+        uniform sampler2D floorSheet; uniform sampler2D heroSheet; uniform sampler2D atlas; uniform float ambient; uniform float hdrEnabled; uniform vec4 lightData[8]; uniform vec3 lightColors[8];
         varying vec4 vColor; varying vec2 vUV; varying vec2 vScreen; varying float vWorld;
         vec3 toLinear(vec3 c){return mix(c/12.92,pow(max((c+0.055)/1.055,vec3(0.0)),vec3(2.4)),step(vec3(0.04045),c));}
         void main(){
@@ -80,7 +80,7 @@ export class ThreePixelRenderer{
             return;
           }
           bool hero=vUV.x>=2.0;
-          vec4 texel=hero?texture2D(heroSheet,vUV-vec2(2.0,0.0)):texture2D(atlas,vUV);
+          vec4 texel=vUV.x>=4.0?texture2D(floorSheet,vUV-vec2(4.0,0.0)):hero?texture2D(heroSheet,vUV-vec2(2.0,0.0)):texture2D(atlas,vUV);
           float alpha=texel.a*vColor.a;if(alpha<0.003)discard;
           vec3 color=hero?texel.rgb:vColor.rgb;
           if((vWorld>.5&&vWorld<1.5)||(vWorld>=4.0&&vWorld<5.01)){vec3 light=vec3(ambient);for(int i=0;i<8;i++){vec4 l=lightData[i];float f=max(0.,1.-length(vScreen-l.xy)/max(1.,l.z));light+=lightColors[i]*f*f*l.w;}color=clamp(color*light,0.,1.);}
@@ -166,12 +166,12 @@ export class ThreePixelRenderer{
   setLineDash(dash){this.dash=dash.filter(n=>Number.isFinite(n)&&n>0);}
   segment(a,b,w,col){const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(len<.001)return;const x=-dy/len*w/2,y=dx/len*w/2;this.quad([a[0]+x,a[1]+y],[b[0]+x,b[1]+y],[b[0]-x,b[1]-y],[a[0]-x,a[1]-y],col);}
   stroke(){const col=rgba(this.strokeStyle),w=this.lineWidth*Math.hypot(this.matrix[0],this.matrix[1]);for(const p of this.paths){const pts=p.closed?[...p.points,p.points[0]]:p.points;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if(!this.dash.length){this.segment(a,b,w,col);continue;}const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);let t=0,j=0;while(t<len){const end=Math.min(len,t+this.dash[j%this.dash.length]);if(!(j%2))this.segment([a[0]+dx*t/len,a[1]+dy*t/len],[a[0]+dx*end/len,a[1]+dy*end/len],w,col);t=end;j++;}}}}
-  async loadHeroSheet(url){
+  async loadHeroSheet(url, uniform='heroSheet'){
     const sheet=await new THREE.TextureLoader().loadAsync(url);
     sheet.flipY=false;
     sheet.minFilter=sheet.magFilter=THREE.NearestFilter;
     sheet.generateMipmaps=false;
-    this.material.uniforms.heroSheet.value=sheet;
+    this.material.uniforms[uniform].value=sheet;
   }
   compileSprite(art){const runs=[];for(let y=0;y<art.length;y++){const row=art[y];for(let x=0;x<row.length;){const c=row[x];let end=x+1;while(end<row.length&&row[end]===c)end++;if(c)runs.push([x,y,end-x,rgba(c)]);x=end;}}return {runs,width:art[0].length,height:art.length};}
   drawImage(sprite,x,y,w,h){const sx=w/sprite.width,sy=h/sprite.height;for(const [i,j,n,col] of sprite.runs)this.rectColor(x+i*sx,y+j*sy,n*sx,sy,col);}
@@ -179,6 +179,6 @@ export class ThreePixelRenderer{
   glyph(ch,bold){const p=bold?'b':'n';return this.atlas.map.get(p+ch)||this.atlas.map.get(p+'?');}
   measureText(value){const {size,bold}=this.fontInfo();let width=0;for(const ch of String(value))width+=(this.glyph(ch,bold)?.advance||FONT*.6)*size/FONT;return {width};}
   fillText(value,x,y){const {size,bold}=this.fontInfo(),s=size/FONT,c=rgba(this.fillStyle),str=String(value),width=this.measureText(str).width;if(this.textAlign==='center')x-=width/2;else if(this.textAlign==='right'||this.textAlign==='end')x-=width;for(const ch of str){const g=this.glyph(ch,bold);if(!g)continue;if(ch!==' ')this.rectColor(x-3*s,y-29*s,CELL_W*s,CELL_H*s,c,[g.x/ATLAS_W,g.y/ATLAS_H,(g.x+CELL_W)/ATLAS_W,(g.y+CELL_H)/ATLAS_H]);x+=g.advance*s;}}
-  dispose(){this.outputPass?.dispose();this.bloomPass?.dispose();this.composer?.dispose();this.geometry.dispose();this.material.uniforms.heroSheet.value?.dispose();this.material.dispose();this.atlas.texture.dispose();this.renderer.dispose();this.stats.remove();}
+  dispose(){this.outputPass?.dispose();this.bloomPass?.dispose();this.composer?.dispose();this.geometry.dispose();this.material.uniforms.floorSheet.value?.dispose();this.material.uniforms.heroSheet.value?.dispose();this.material.dispose();this.atlas.texture.dispose();this.renderer.dispose();this.stats.remove();}
 }
 export async function createRenderer(canvas){const atlas=await createGlyphAtlas();try{return new ThreePixelRenderer(canvas,atlas);}catch(e){atlas.texture.dispose();throw e;}}

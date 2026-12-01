@@ -1,3 +1,3 @@
 ## Publicación de Elementum
 
-Al terminar cada versión, publicar la edición normal en main y la edición de laboratorio en tester. Verificar ambos commits en GitHub.
+Registrar todos los cambios de Elementum en la rama `main` del repositorio local que usa GitHub Desktop. Publicar en `origin/main` y verificar el commit remoto.

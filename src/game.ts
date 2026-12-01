@@ -11,6 +11,7 @@ export const ready=(async () => {
   ctx.imageSmoothingEnabled=false;
   await ctx.loadHeroSheet(new URL('../assets/hero-actions.png', import.meta.url).href);
   const W=canvas.width,H=canvas.height,tile=48,keys={};
+  await ctx.loadHeroSheet(new URL('../assets/decoraciones/nocturna.png',import.meta.url).href,'floorSheet');
   const [north,south,west,east,fountain]=await Promise.all(
     ['norte','sur','oeste','este','fuente'].map(name=>loadDecoration(ctx,name))
   );
@@ -1015,10 +1016,32 @@ export const ready=(async () => {
   function pixelDiamond(x,y,w,h,colors){for(let j=-h;j<=h;j+=2){const n=Math.max(2,Math.round(w*(1-Math.abs(j)/(h+2))/2)*2);rect(x-n,y+j,n*2,2,colors[0]);rect(x-n+2,y+j,Math.max(1,n-2),2,colors[1]);if(n>5)rect(x+1,y+j,n-2,2,colors[2]);}rect(x-2,y-h+4,2,Math.max(2,h-4),colors[3]);}
   function arcaneCrystal(x,y,kind){const p=kind==='cyan'?['#164e78','#168caa','#2de6ed','#d5fff9']:kind==='green'?['#12604f','#16b57d','#50f5ac','#dafff0']:['#42206e','#8034c7','#bb5cff','#f7d8ff'];rect(x-12,y+7,24,4,'#161329');pixelDiamond(x-7,y+1,4,8,p);pixelDiamond(x+8,y+1,4,6,p);pixelDiamond(x,y-5,7,15,p);const t=(elapsed*1.6+hash2(x,y))%1;ctx.save();ctx.globalAlpha=(1-t)*.8;rect(x+10,y-12-t*14,2,2,p[3]);ctx.restore();}
   function runeDiamond(x,y,c,size=6){pixelLine(x,y-size,x+size,y,c,2);pixelLine(x+size,y,x,y+size,c,2);pixelLine(x,y+size,x-size,y,c,2);pixelLine(x-size,y,x,y-size,c,2);rect(x-1,y-1,2,2,'#efe5ff');}
+  // UV band 4 selects the nocturnal floor texture in the world shader.
+  const floorInk=[1,1,1,1];
+  function drawFloorPatch(x,y,col,row,span=1){
+    const uv=[4+col/8,row/6,4+(col+span)/8,(row+span)/6];
+    ctx.rectColor(x,y,32*span,32*span,floorInk,uv);
+  }
+  function drawDungeonFloor(seed){
+    const salt=seed+room*193;
+    for(let y=0;y<H;y+=32){
+      for(let x=0;x<W;x+=32){
+        const rare=hash2(x+salt,y+11)<0.05;
+        const variant=Math.floor(hash2(x+17,y+salt)*16)%16;
+        drawFloorPatch(x,y,variant%8,(rare?4:0)+Math.floor(variant/8));
+      }
+    }
+    const layout=terrain(), x=Math.round(W/64)*32-32,y=Math.round(H/64)*32-32;
+    // Overlay all four quadrants together only on continuous walkable ground.
+    for(let dy=4;dy<64;dy+=8)for(let dx=4;dx<64;dx+=8){
+      if(!clearAt(layout,x+dx,y+dy,1))return;
+    }
+    drawFloorPatch(x,y,(salt%2)*2,2,2);
+  }
   function drawRoom(){
     const rr=curRoom(),accent=rr.type==='final'?'#e883aa':rr.type==='treasure'?'#ffc678':'#58d8eb';rect(0,0,W,H,NEON.ink);
     const seed=cx*31+cy*47;
-    courtyard(rect,W,H,seed);
+    drawDungeonFloor(seed);
     drawTerrain(terrain(),rr.broken||0,rect);
     if(rr.type==='start'){
       const sprite=fountain.frames[frameAt(fountain.durations,(elapsed*1000)%fountain.duration)];
