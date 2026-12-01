@@ -1,6 +1,7 @@
 // @ts-nocheck — original simulation migrated incrementally.
+import { publishedRooms } from './published-rooms.js';
 import { createRenderer } from './render/three-renderer.js';
-import { generateTerrain, clearAt, jumpTarget, drawTerrain } from './room-terrain.js';
+import { generateTerrain, customTerrain, clearAt, jumpTarget, drawTerrain } from './room-terrain.js';
 import { drawHeroSprite } from './hero-sprites.js';
 export const ready = (async () => {
     const canvas = document.getElementById('game'), ctx = await createRenderer(canvas);
@@ -130,10 +131,18 @@ export const ready = (async () => {
         enemies = [];
         for (let i = 0; i < n; i++) {
             let x, y;
-            do {
-                x = 80 + Math.random() * (W - 160);
-                y = 100 + Math.random() * (H - 200);
-            } while (Math.hypot(x - player.x, y - player.y) < 200 || !floorClear(x, y, 24));
+            const cells = terrain()?.spawnCells;
+            if (cells) {
+                const points = cells.map(id => ({ x: 72 + (id % 17 + .5) * 48, y: 84 + (Math.floor(id / 17) + .5) * 48 }));
+                const distant = points.filter(p => Math.hypot(p.x - player.x, p.y - player.y) > 150);
+                const pool = distant.length ? distant : points;
+                ({ x, y } = pool[Math.floor(Math.random() * pool.length)]);
+            }
+            else
+                do {
+                    x = 80 + Math.random() * (W - 160);
+                    y = 100 + Math.random() * (H - 200);
+                } while (Math.hypot(x - player.x, y - player.y) < 200 || !floorClear(x, y, 24));
             const hp = Math.round((30 + room * 6) * (elite ? 1.8 : 1));
             enemies.push({ netId: coopMode ? coopSession + ':' + coopRoomSerial + ':' + (++coopEnemySerial) : null, x, y, r: (elite ? 22 : 16) + Math.random() * 3, hp, maxHp: hp, speed: 55 + Math.random() * 20 + room * 2 + (elite ? 12 : 0), phase: Math.random() * 6, burn: 0, slow: 0, elite });
         }
@@ -875,8 +884,14 @@ export const ready = (async () => {
         if (zone !== 'dungeon' || !map?.[cy]?.[cx])
             return null;
         const rr = curRoom();
-        if (!terrainCache.has(rr))
-            terrainCache.set(rr, generateTerrain(rr.seed ?? (room * 179 + cx * 31 + cy), rr.type === 'start'));
+        if (!terrainCache.has(rr)) {
+            const seed = rr.seed ?? (room * 179 + cx * 31 + cy);
+            const preview = labMode && new URLSearchParams(location.search).has('sala');
+            const catalog = TESTER && !coopMode && Array.isArray(window.privateRoomMaps) ? window.privateRoomMaps : publishedRooms;
+            const exits = doors();
+            const custom = (preview || rr.type !== 'start') ? customTerrain(catalog, seed, preview ? null : Object.keys(exits).filter(k => exits[k]), rr.type) : null;
+            terrainCache.set(rr, custom ?? generateTerrain(seed, rr.type === 'start'));
+        }
         return terrainCache.get(rr);
     }
     function floorClear(x, y, r = 10) { const layout = terrain(); return !layout || clearAt(layout, x, y, r); }
@@ -886,8 +901,8 @@ export const ready = (async () => {
             return;
         const rr = curRoom();
         for (const prop of layout.props) {
-            const bit = 1 << prop.id;
-            if ((rr.broken & bit) || !test(prop))
+            const broken = Array.isArray(rr.broken) ? rr.broken : layout.props.filter(p => p.id < 32 && (rr.broken & (1 << p.id))).map(p => p.id);
+            if (broken.includes(prop.id) || !test(prop))
                 continue;
             if (coopMode && !coopHost) {
                 if (!coopEvents.some(e => e.kind === 'prop' && e.id === prop.id && e.key === coopWorldKey) && coopEvents.length < 24)
@@ -895,7 +910,7 @@ export const ready = (async () => {
                 else
                     continue;
             }
-            rr.broken = (rr.broken || 0) | bit;
+            rr.broken = [...broken, prop.id];
             const organic = prop.kind === 'flowers' || prop.kind === 'shrub';
             ctx.impacts.emit(prop.x, prop.y, angle, { element: organic ? 'tierra' : null, gradient: organic ? ['#ecffd2', '#edacd7', '#87c592', '#476b62'] : ['#ffe7bd', '#c7a576', '#9c7465', '#584957'] });
             sfx('hit');
@@ -4865,6 +4880,12 @@ export const ready = (async () => {
     async function bootCloud() {
         if (TESTER) {
             startLab();
+            if (location.pathname === '/jugar' && !new URLSearchParams(location.search).has('sala')) {
+                labMode = false;
+                goZone('dungeon');
+                resume();
+                status('Prueba de distribución · sin guardado');
+            }
             return;
         }
         reset();

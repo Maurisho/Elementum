@@ -78,7 +78,7 @@ export function drawTerrain(layout, broken, rect) {
             rect(x, y + CELL - 2, CELL, 2, '#38505d');
     }
     for (const p of layout.props) {
-        if (broken & (1 << p.id))
+        if (Array.isArray(broken) ? broken.includes(p.id) : p.id < 32 && (broken & (1 << p.id)))
             continue;
         const { x, y, kind } = p;
         rect(x - 12, y + 2, 24, 4, '#19152e');
@@ -102,4 +102,58 @@ export function drawTerrain(layout, broken, rect) {
             }
         }
     }
+}
+const gates = { n: 8, s: 8 + 8 * COLS, w: 4 * COLS, e: 4 * COLS + 16 };
+// Each island can independently serve a different set of doors.
+export function inspectMap(tiles) {
+    const labels = new Int16Array(COLS * ROWS).fill(-1), islands = [];
+    for (let id = 0; id < labels.length; id++) {
+        if (labels[id] >= 0 || tiles[id] === '#')
+            continue;
+        const queue = [id], label = islands.length;
+        labels[id] = label;
+        for (let i = 0; i < queue.length; i++) {
+            const cell = queue[i], x = cell % COLS, y = Math.floor(cell / COLS);
+            for (const [dx, dy] of directions) {
+                const nx = x + dx, ny = y + dy, n = index(nx, ny);
+                if (nx < 0 || nx >= COLS || ny < 0 || ny >= ROWS || tiles[n] === '#' || labels[n] >= 0)
+                    continue;
+                labels[n] = label;
+                queue.push(n);
+            }
+        }
+        islands.push({ cells: queue, doors: Object.keys(gates).filter(k => labels[gates[k]] === label) });
+    }
+    return islands;
+}
+export function customTerrain(maps, seed, required = null, type = 'combat') {
+    if (!Array.isArray(maps))
+        return null;
+    const candidates = [];
+    const kinds = { j: 'jar', b: 'barrel', a: 'shrub', f: 'flowers' };
+    for (const map of maps) {
+        const islands = inspectMap(map.tiles);
+        const island = required ? islands.find(g => required.every(k => g.doors.includes(k))
+            && (type === 'combat' || g.cells.includes(index(8, 4)))) : null;
+        if (required && !island)
+            continue;
+        candidates.push({ map, island });
+    }
+    let roll = (seed >>> 0) / 4294967296 * Math.max(100, candidates.reduce((n, c) => n + c.map.chance, 0));
+    for (const { map, island } of candidates) {
+        if (roll >= map.chance) {
+            roll -= map.chance;
+            continue;
+        }
+        const holes = new Set(), props = [];
+        for (let i = 0; i < COLS * ROWS; i++) {
+            const c = map.tiles[i];
+            if (c === '#')
+                holes.add(i);
+            if (kinds[c])
+                props.push({ id: props.length, kind: kinds[c], x: LEFT + (i % COLS + .5) * CELL, y: TOP + (Math.floor(i / COLS) + .5) * CELL });
+        }
+        return { holes, props, spawnCells: island?.cells };
+    }
+    return null;
 }
