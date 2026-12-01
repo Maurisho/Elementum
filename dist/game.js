@@ -64,6 +64,9 @@ export const ready = (async () => {
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const heal = n => { player.hp = clamp(player.hp + n, 0, player.maxHp); }; // nunca supera maxHp
     function reset(w) {
+        characterName = 'Aventurero';
+        marketIds = [];
+        marketBought = [];
         selectedEquipSlot = null;
         spellAim = null;
         spellZones = [];
@@ -605,8 +608,19 @@ export const ready = (async () => {
         hideTip();
         $('modal-controls').hidden = !!menu || t !== 'Elementum';
         $('bottom').hidden = true;
-        $('mdl').classList.toggle('wide', menu === 'inv' || menu === 'shop' || menu === 'book' || menu === 'pas' || menu === 'lab');
+        $('mdl').classList.toggle('wide', menu === 'inv' || menu === 'shop' || menu === 'book' || menu === 'pas' || menu === 'lab' || menu === 'settings');
         $('mdl').classList.toggle('inventory-panel', menu === 'inv');
+        $('mdl').classList.toggle('trade-panel', menu === 'shop');
+        $('mdl').classList.toggle('settings-panel', menu === 'settings');
+        const info = $('info');
+        info.onclick = null;
+        info.onkeydown = null;
+        info.ondragstart = null;
+        info.ondragend = null;
+        info.onpointerover = null;
+        info.oncontextmenu = null;
+        $('overlay').ondragover = null;
+        $('overlay').ondrop = null;
         $('modal-title').textContent = t;
         $('modal-text').textContent = txt;
         $('info').innerHTML = html || '';
@@ -679,9 +693,8 @@ export const ready = (async () => {
         if (zone !== 'dungeon' || curRoom().type !== 'final' || !floorDone() || exitDistance() >= 65)
             return;
         menu = 'exit';
-        const rc = TESTER ? 0 : 20 * level, last = room >= MAXFLOORS;
+        const last = room >= MAXFLOORS;
         modal(last ? 'Zona 1 completada' : `Piso ${room} completado`, `Oro: ${gold} · XP de la run: ${runXp} (se cobra al volver)`, [
-            { l: `Reasignar elementos (${rc} oro)`, off: !elems[0] || gold < rc, f: () => { gold -= rc; el = { fuego: 0, agua: 0, tierra: 0, aire: 0 }; elems = [null, null]; cd = [0, 0]; shop(); } },
             ...(last ? [] : [{ l: 'Descender al piso ' + (room + 1), f: () => { resume(); transition(() => { room++; heal(20); newFloor(); }); } }]),
             { l: 'Volver a la Pre-dungeon (cobrar XP)', f: () => { resume(); transition(() => { endRun(false); room = 1; goZone('pre', 'dungeon'); }); } }
         ]);
@@ -693,18 +706,150 @@ export const ready = (async () => {
         const [k, i] = t.dataset.a.split(':');
         fn(k, +i);
     } }; };
-    // Tienda: izquierda lo que vende el NPC (clic = comprar), derecha tu mochila (clic = vender).
-    function vendor(title, stock, total, buy, again, extra = []) {
-        menu = 'shop';
-        modal(title, `Oro: ${gold} · Clic en el objeto para comprar o vender; precio en la ficha.`, [...extra, { l: 'Cerrar', f: resume }], twoGrids('Comprar', grid(stock, 'buy', total, x => x.price), 'Vender (según tier)', grid(bag, 'sell', BAG_MAX, sellPrice)));
-        clickA((k, i) => { if (k === 'buy')
-            buy(i);
-        else if (k === 'sell' && bag[i]) {
-            gold += sellPrice(bag[i]);
-            bag.splice(i, 1);
-            sfx('pick');
+    // Three-column inventory: container, equipment, player. Selection and drag share atomic transfer rules.
+    let tradeSelection = null, tradeDrag = null;
+    function equipSlotFor(it, target) { if (!it || it.slot === 'scroll' || it.potion)
+        return null; const ring = ['anillo1', 'anillo2'].includes(it.slot); return target ? (ring && ['anillo1', 'anillo2'].includes(target) || target === it.slot ? target : null) : ring ? (!equip.anillo1 ? 'anillo1' : !equip.anillo2 ? 'anillo2' : it.slot) : it.slot; }
+    function transferItem(from, index, to, target = null) {
+        if (from === to || !['bag', 'chest', 'eq'].includes(from) || !['bag', 'chest', 'eq'].includes(to))
+            return false;
+        const source = from === 'eq' ? equip : from === 'bag' ? bag : chest, dest = to === 'eq' ? equip : to === 'bag' ? bag : chest, it = source[index];
+        if (!it)
+            return false;
+        if (from === 'eq' && index === 'arma')
+            return false; // a weapon is always required by the combat engine
+        if (to === 'eq') {
+            const slot = equipSlotFor(it, target);
+            if (!slot || slot === 'mano2' && WEAPONS[equip.arma.type].hands === 2)
+                return false;
+            const old = equip[slot], shield = slot === 'arma' && WEAPONS[it.type].hands === 2 ? equip.mano2 : null;
+            // Swapped equipment returns to the source; a released shield needs a real free backpack slot.
+            if (shield && bag.length - (from === 'bag' && !old ? 1 : 0) >= BAG_MAX)
+                return false;
+            if (old)
+                source[index] = old;
+            else
+                source.splice(index, 1);
+            equip[slot] = it;
+            if (shield) {
+                bag.push(shield);
+                equip.mano2 = null;
+            }
+            if (slot === 'arma') {
+                cancelAttack();
+                wpn = it.type;
+            }
+            recalc();
+            return true;
+        }
+        const cap = to === 'bag' ? BAG_MAX : CHEST_MAX;
+        if (dest.length >= cap)
+            return false;
+        if (from === 'eq') {
+            equip[index] = null;
+            recalc();
+        }
+        else
+            source.splice(index, 1);
+        dest.push(it);
+        return true;
+    }
+    function portrait() { let pixels = ''; const art = HERO_FRONT; for (const band of characterLayout(art, 14, 23))
+        for (let j = band.start; j < band.end; j++)
+            for (let i = 0; i < art[j].length; i++) {
+                const c = HERO_COL[art[j][i]];
+                if (c)
+                    pixels += '<rect x="' + (22 + (i - band.center) * band.scale).toFixed(2) + '" y="' + (j * 1.5 + 3) + '" width="' + band.scale.toFixed(2) + '" height="1.5" fill="' + c + '"/>';
+            } return '<svg class="character-art" viewBox="0 0 44 53" shape-rendering="crispEdges" aria-label="Personaje">' + pixels + '</svg><div class="portrait-weapon">' + itemIcon(equip.arma) + '</div>'; }
+    function gearButton(k) { const it = equip[k], blocked = k === 'mano2' && WEAPONS[equip.arma.type].hands === 2; return '<button class="gear-slot ' + (!it ? 'empty ' : '') + (blocked ? 'blocked ' : '') + '" data-a="eq:' + k + '" data-target="eq:' + k + '" ' + (it ? 'data-tip="' + tipRegister(it) + '" style="border-color:' + RARITY[it.rarity].c + '"' : '') + ' aria-label="' + escHtml(SLOT_N[k] + (it ? ' · ' + it.name : blocked ? ' · Bloqueada' : ' · Vacío')) + '">' + (it ? itemIcon(it) : slotIcon(k)) + '<span>' + SLOT_N[k] + '</span></button>'; }
+    function characterPanel() { return '<section class="vault-pane character-pane"><h3>Equipamiento</h3><div class="character-grid"><div>' + ['casco', 'torso', 'guantes', 'arma', 'botas'].map(gearButton).join('') + '</div><div class="portrait">' + portrait() + '</div><div>' + ['amuleto', 'anillo1', 'anillo2', 'mano2', 'pantalones'].map(gearButton).join('') + '</div></div><div class="character-summary"><span>Nivel ' + level + '</span><span>Vida ' + player.maxHp + '</span><span>Daño ' + basicDamage().toFixed(1) + '</span></div></section>'; }
+    function vaultGrid(arr, type, total, price) { return '<div class="vault-grid" data-target="' + type + '">' + Array.from({ length: total }, (_, i) => { const it = arr[i]; return it ? cellH(it, type + ':' + i, '', price ? price(it) : null).replace('class="cell', 'class="cell vault-cell') : '<div class="cell empty vault-cell" aria-label="Vacío"></div>'; }).join('') + '</div>'; }
+    function tradeTabs(active) { return '<div class="rpg-tabs" role="group" aria-label="Elementalista"><button data-a="tab:teach" ' + (active === 'teach' ? 'class="active" aria-current="true"' : '') + '>Descifrar</button><button data-a="tab:trade" ' + (active === 'trade' ? 'class="active" aria-current="true"' : '') + '>Comerciar</button></div>'; }
+    function tradeLayout(leftTitle, left, kind, top = '') { return top + '<div class="vault-layout"><section class="vault-pane"><h3>' + leftTitle + '</h3>' + left + '</section>' + characterPanel() + '<section class="vault-pane"><h3>Inventario</h3>' + vaultGrid(bag, 'bag', 24) + '</section></div><div class="trade-feedback" role="status" id="trade-feedback">Seleccioná un objeto para ver sus acciones.</div><div class="trade-actions" id="trade-actions"></div>'; }
+    function bindTrade(kind, again, buy = null, stock = null) {
+        const info = $('info'), feedback = $('trade-feedback'), actions = $('trade-actions');
+        tradeSelection = null;
+        tradeDrag = null;
+        const parse = a => { const [k, v] = a.split(':'); return { k, i: k === 'eq' ? v : Number(v) }; };
+        const get = p => p?.k === 'eq' ? equip[p.i] : p?.k === 'bag' ? bag[p.i] : p?.k === 'chest' ? chest[p.i] : p?.k === 'buy' ? stock?.[p.i] : null;
+        function action(text, fn) { const b = document.createElement('button'); b.textContent = text; b.onclick = fn; actions.appendChild(b); }
+        function move(p, to, target) { if (kind !== 'chest' && (p.k === 'chest' || to === 'chest'))
+            return; if (transferItem(p.k, p.i, to, target))
             again();
-        } });
+        else
+            feedback.textContent = 'No se puede mover: revisá la ranura, el arma y el espacio disponible.'; }
+        function select(p, cell) {
+            const it = get(p);
+            if (!it) {
+                if (tradeSelection && p.k === 'eq')
+                    move(tradeSelection, 'eq', p.i);
+                return;
+            }
+            tradeSelection = p;
+            for (const c of info.querySelectorAll('.chosen'))
+                c.classList.remove('chosen');
+            cell.classList.add('chosen');
+            feedback.textContent = it.name;
+            actions.innerHTML = '';
+            if (p.k === 'buy') {
+                action('Comprar · ' + it.price + ' oro', () => { if (gold < it.price) {
+                    feedback.textContent = 'Oro insuficiente.';
+                    return;
+                } if (!it.potion && bag.length >= BAG_MAX) {
+                    feedback.textContent = 'Inventario lleno.';
+                    return;
+                } buy(p.i); });
+                return;
+            }
+            if (p.k === 'bag') {
+                if (equipSlotFor(it))
+                    action('Equipar', () => move(p, 'eq'));
+                if (kind === 'chest')
+                    action('Guardar en cofre', () => move(p, 'chest'));
+                else
+                    action('Vender · ' + sellPrice(it) + ' oro', () => { if (bag[p.i] !== it)
+                        return; gold += sellPrice(it); bag.splice(p.i, 1); again(); });
+            }
+            if (p.k === 'chest') {
+                action('Retirar', () => move(p, 'bag'));
+                if (equipSlotFor(it))
+                    action('Equipar', () => move(p, 'eq'));
+            }
+            if (p.k === 'eq' && p.i !== 'arma') {
+                action('Desequipar', () => move(p, 'bag'));
+                if (kind === 'chest')
+                    action('Guardar en cofre', () => move(p, 'chest'));
+            }
+        }
+        info.onclick = e => { const c = e.target.closest('[data-a]'); if (!c)
+            return; const a = c.dataset.a; if (a.startsWith('tab:')) {
+            elementalista(a.split(':')[1]);
+            return;
+        } const p = parse(a); if (p.k === 'eq' && tradeSelection && ['bag', 'chest'].includes(tradeSelection.k)) {
+            move(tradeSelection, 'eq', p.i);
+            return;
+        } select(p, c); };
+        info.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-a]:not(button)')) {
+            e.preventDefault();
+            e.target.click();
+        } };
+        for (const c of info.querySelectorAll('[data-a^="bag:"],[data-a^="chest:"],[data-a^="eq:"]'))
+            if (get(parse(c.dataset.a)))
+                c.draggable = true;
+        info.ondragstart = e => { const c = e.target.closest('[data-a]'); if (!c)
+            return; const p = parse(c.dataset.a); if (!get(p) || p.k === 'buy')
+            return; tradeDrag = p; e.dataTransfer?.setData('text/plain', 'elementum-transfer'); hideTip(); };
+        info.ondragend = () => { tradeDrag = null; };
+        $('overlay').ondragover = e => { const c = e.target.closest('[data-target]'); if (tradeDrag && c && (c.dataset.target !== 'chest' || kind === 'chest'))
+            e.preventDefault(); };
+        $('overlay').ondrop = e => { const c = e.target.closest('[data-target]'); if (!tradeDrag || !c)
+            return; e.preventDefault(); const p = tradeDrag; tradeDrag = null; const [to, target] = c.dataset.target.split(':'); move(p, to, target); };
+    }
+    function vendor(title, stock, total, buy, again, extra = [], top = '') {
+        menu = 'shop';
+        tips.clear();
+        modal(title, 'Oro: ' + gold, [...extra, { l: 'Cerrar', f: resume }], tradeLayout('A la venta', vaultGrid(stock, 'buy', 24, x => x.price), 'vendor', top));
+        bindTrade('vendor', again, buy, stock);
     }
     function herrero() {
         if (!smithStock) {
@@ -727,57 +872,63 @@ export const ready = (async () => {
     }
     function cofre() {
         menu = 'shop';
-        modal('Cofre', `Oro en mano: ${gold} · Guardado: ${stash}`, [
+        tips.clear();
+        modal('Cofre', 'Oro en mano: ' + gold + ' · Guardado: ' + stash, [
             { l: 'Guardar todo el oro', off: !gold, f: () => { stash += gold; gold = 0; cofre(); } },
             { l: 'Retirar todo el oro', off: !stash, f: () => { gold += stash; stash = 0; cofre(); } }, { l: 'Cerrar', f: resume }
-        ], twoGrids(`Cofre (${chest.length}/${CHEST_MAX})`, grid(chest, 'out', CHEST_MAX), 'Mochila', grid(bag, 'in', BAG_MAX)));
-        clickA((k, i) => {
-            if (k === 'out' && chest[i] && bag.length < BAG_MAX)
-                bag.push(chest.splice(i, 1)[0]);
-            else if (k === 'in' && bag[i] && chest.length < CHEST_MAX)
-                chest.push(bag.splice(i, 1)[0]);
-            cofre();
-        });
+        ], tradeLayout('Cofre', vaultGrid(chest, 'chest', CHEST_MAX), 'chest'));
+        bindTrade('chest', cofre);
     }
-    function scrollItem(id) { const rank = 1; return { id: ++itemId, slot: 'scroll', spell: id, name: 'Pergamino: ' + SPELLS[id].n, rarity: RANKS[rank - 1], tier: rank, st: {} }; }
-    const scrollInfo = (id, rank) => { const a = spellSpec(id, rank); return a.n + ' · ' + RARITY.comun.n + ' | ' + (a.damage ? 'Daño base ' + a.damage : a.heal ? 'Curación ' + a.heal : a.shield ? 'Escudo ' + a.shield : 'Control') + ' | ' + a.mana + ' maná | ' + a.cd + ' s | ' + spellRankText(id, rank); };
+    function scrollItem(id, rank = 1) { return { id: ++itemId, slot: 'scroll', spell: id, name: 'Pergamino: ' + SPELLS[id].n, rarity: RANKS[rank - 1], tier: rank, st: {} }; }
+    const scrollInfo = (id, rank) => { const a = spellSpec(id, rank); return a.n + ' · ' + RARITY[RANKS[rank - 1]].n + ' | ' + (a.damage ? 'Daño base ' + a.damage : a.heal ? 'Curación ' + a.heal : a.shield ? 'Escudo ' + a.shield : 'Control') + ' | ' + a.mana + ' maná | ' + a.cd + ' s | ' + spellRankText(id, rank); };
+    // Four common scrolls per character, once each, persisted alongside the existing checkpoint.
+    let characterName = 'Aventurero', marketIds = [], marketBought = [];
+    function ensureMarket() { if (marketIds.length !== 4)
+        marketIds = Object.keys(ELEMS).map(el => { const ids = SPELL_IDS.filter(id => SPELLS[id].element === el && SPELLS[id].kind !== 'heal'); return ids[Math.floor(Math.random() * ids.length)]; }); }
     function elementalista(tab = 'teach') {
         menu = 'shop';
-        if (!elementStock) {
-            elementStock = ['varita', 'baston'].map(t => ({ ...genItem('arma', 1, 'comun', t), price: 45 }));
-            elementStock.push(...SPELL_IDS.map(id => ({ ...scrollItem(id, 1), price: 30 })));
-        }
-        const tabs = [{ l: 'Enseñar', f: () => elementalista('teach') }, { l: 'Comercio', f: () => elementalista('trade') }];
+        tips.clear();
+        ensureMarket();
         if (tab === 'trade') {
-            vendor('Elementalista · Comercio', elementStock, 18, i => { const it = elementStock[i]; if (!it || gold < it.price || bag.length >= BAG_MAX)
-                return; gold -= it.price; bag.push(it); elementStock[i] = null; elementalista(tab); }, () => elementalista(tab), tabs);
+            const stock = marketIds.map(id => marketBought.includes(id) ? null : { slot: 'scroll', spell: id, name: 'Pergamino: ' + SPELLS[id].n, rarity: 'comun', tier: 1, st: {}, price: 30 });
+            vendor('Elementalista', stock, 24, i => { const it = stock[i]; if (!it || gold < 30 || bag.length >= BAG_MAX || marketBought.includes(it.spell))
+                return; gold -= 30; bag.push(scrollItem(it.spell, 1)); marketBought.push(it.spell); elementalista('trade'); }, () => elementalista('trade'), [], tradeTabs('trade'));
             return;
         }
         const valid = bag.filter(it => it.slot === 'scroll');
         selectedScroll = valid.some(it => it.id === selectedScroll) ? selectedScroll : null;
         fusionIds = fusionIds.filter(id => valid.some(it => it.id === id));
-        const selected = valid.find(it => it.id === selectedScroll), chosen = fusionIds.map(id => valid.find(it => it.id === id));
-        const fusionOK = chosen.length === 3 && chosen[0].tier < 5 && chosen.every(it => it.tier === chosen[0].tier && it.spell === chosen[0].spell);
-        const teachOK = selected && !learned[selected.spell];
-        const left = tab === 'teach' ? [cellH(selected, 'remove:0', '📜 Colocá un pergamino')] : Array.from({ length: 3 }, (_, i) => cellH(chosen[i], 'remove:' + i, '📜 Pergamino ' + (i + 1)));
-        const action = tab === 'teach' ? { l: 'Aprender', off: !teachOK, f: () => { if (!teachOK)
-                return; learned[selected.spell] = 1; bag = bag.filter(it => it.id !== selected.id); selectedScroll = null; elementalista(tab); } } : { l: 'Fusionar', off: !fusionOK, f: () => { const out = scrollItem(chosen[0].spell, chosen[0].tier + 1); bag = bag.filter(it => !fusionIds.includes(it.id)); bag.push(out); fusionIds = []; elementalista(tab); } };
-        modal('Elementalista · ' + (tab === 'teach' ? 'Enseñar' : 'Fusión'), tab === 'teach' ? (selected ? scrollInfo(selected.spell, selected.tier) : 'Seleccioná un pergamino de la mochila. Aprender lo consume.') : 'Elegí 3 pergaminos del mismo hechizo y rareza. Obtendrás uno de rareza superior.', [...tabs, action, { l: 'Cerrar', f: resume }], twoGrids(tab === 'teach' ? 'Pergamino para aprender' : 'Tres pergaminos', left, 'Pergaminos de la mochila', bag.map((it, i) => it.slot === 'scroll' ? cellH(it, 'pick:' + i, '') : cellH(null, '', ''))));
-        clickA((k, i) => { if (k === 'remove') {
-            if (tab === 'teach')
-                selectedScroll = null;
-            else
-                fusionIds.splice(i, 1);
+        const selected = valid.find(it => it.id === selectedScroll), chosen = fusionIds.map(id => valid.find(it => it.id === id)), fusionOK = chosen.length === 3 && chosen[0].tier < 5 && chosen.every(it => it.spell === chosen[0].spell && it.tier === chosen[0].tier), teachOK = selected && (!learned[selected.spell] || learned[selected.spell] < selected.tier);
+        modal('Elementalista', 'Descifrá o fusioná pergaminos en la misma ventana.', [{ l: 'Cerrar', f: resume }], tradeTabs('teach') + '<div class="decode-layout"><section class="vault-pane"><h3>Aprender o mejorar</h3><div class="decode-slots">' + cellH(selected, 'remove:0', 'Pergamino') + '</div><p>' + escHtml(selected ? scrollInfo(selected.spell, selected.tier) : 'Seleccioná un pergamino del inventario.') + '</p><button data-a="learn:0" ' + (teachOK ? '' : 'disabled') + '>Descifrar</button><hr><h3>Fusionar</h3><div class="decode-slots">' + Array.from({ length: 3 }, (_, i) => cellH(chosen[i], 'unfuse:' + i, 'Pergamino')).join('') + '</div><p>Tres pergaminos idénticos de la misma rareza → uno superior.</p><button data-a="fuse:0" ' + (fusionOK ? '' : 'disabled') + '>Fusionar</button></section><section class="vault-pane"><h3>Pergaminos del inventario</h3>' + vaultGrid(bag.map(it => it.slot === 'scroll' ? it : null), 'pick', 24) + '<p>Seleccioná para descifrar; añadí a fusión con el botón.</p><button data-a="add:0" ' + (selected && !fusionIds.includes(selected.id) && fusionIds.length < 3 ? '' : 'disabled') + '>Añadir seleccionado a fusión</button></section></div>');
+        clickA((k, i) => { if (k === 'remove')
+            selectedScroll = null;
+        else if (k === 'unfuse')
+            fusionIds.splice(i, 1);
+        else if (k === 'pick' && bag[i]?.slot === 'scroll')
+            selectedScroll = bag[i].id;
+        else if (k === 'add' && selected && !fusionIds.includes(selected.id) && fusionIds.length < 3)
+            fusionIds.push(selected.id);
+        else if (k === 'learn' && teachOK) {
+            learned[selected.spell] = selected.tier;
+            bag = bag.filter(it => it.id !== selected.id);
+            selectedScroll = null;
         }
-        else if (k === 'pick' && bag[i]?.slot === 'scroll') {
-            const id = bag[i].id;
-            if (tab === 'teach')
-                selectedScroll = id;
-            else if (fusionIds.includes(id))
-                fusionIds = fusionIds.filter(x => x !== id);
-            else if (fusionIds.length < 3)
-                fusionIds.push(id);
-        } elementalista(tab); });
+        else if (k === 'fuse' && fusionOK) {
+            const out = scrollItem(chosen[0].spell, chosen[0].tier + 1);
+            bag = bag.filter(it => !fusionIds.includes(it.id));
+            bag.push(out);
+            fusionIds = [];
+            selectedScroll = out.id;
+        } elementalista('teach'); });
+        const old = $('info').onclick;
+        $('info').onclick = e => { const c = e.target.closest('[data-a]'); if (c?.dataset.a.startsWith('tab:'))
+            elementalista(c.dataset.a.split(':')[1]);
+        else
+            old(e); };
+        $('info').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-a]:not(button)')) {
+            e.preventDefault();
+            e.target.click();
+        } };
     }
     function bookMenu() {
         menu = 'book';
@@ -1000,6 +1151,10 @@ export const ready = (async () => {
         }
         if (menu === 'death')
             return;
+        if (code === 'escape' && menu === 'settings') {
+            pauseMenu();
+            return;
+        }
         if (menu === 'inv') {
             if (!rep) {
                 if (is('inv') || is('pause'))
@@ -1049,6 +1204,7 @@ export const ready = (async () => {
         }
         if (is('mute')) {
             muted = !muted;
+            savePrefs();
             note(muted ? 'Sonido: apagado' : 'Sonido: encendido');
         }
         if (is('potion') && running && potions > 0 && player.hp < player.maxHp) {
@@ -1084,16 +1240,18 @@ export const ready = (async () => {
             pixelLine(x + 13, y + 11, x + 10, y + 15, MOON.deep);
         }
     } }
-    function groundPath(x, y, w, h) { if (!visibleArt(x, y, w, h))
-        return; rect(x, y, w, h, '#222950'); for (let yy = Math.max(y, y + Math.floor((cam.y - y - 70) / 18) * 18); yy < Math.min(y + h, cam.y + H / zoom + 70); yy += 18) {
-        const offset = (Math.floor((yy - y) / 18) % 2) * 13;
-        for (let xx = x - offset; xx < x + w; xx += 26) {
-            const a = Math.max(x, xx), b = Math.min(x + w, xx + 25);
-            if (b - a < 5 || !visibleArt(a, yy, b - a, 18))
+    function groundPath(x, y, w, h) { if (w <= 0 || h <= 0 || !visibleArt(x, y, w, h))
+        return; rect(x, y, w, h, '#393044'); rect(x + 2, y + 2, w - 4, h - 4, '#4b3b47'); for (let yy = Math.max(y + 3, y + Math.floor((cam.y - y - 70) / 16) * 16); yy < Math.min(y + h - 3, cam.y + H / zoom + 70); yy += 16)
+        for (let xx = x + 4; xx < x + w - 4; xx += 22) {
+            if (!visibleArt(xx, yy, 22, 16))
                 continue;
-            stoneBlock(a, yy, b - a, Math.min(17, y + h - yy), 37);
-        }
-    } }
+            const q = hash2(xx, yy), ww = Math.min(12, x + w - xx - 3);
+            rect(xx, yy, ww, 2, q > .5 ? '#5a4650' : '#3e3445');
+            if (q > .75)
+                rect(xx + 3, yy + 4, 3, 2, '#76605d');
+            if (q < .18)
+                rect(xx, yy + 7, 4, 2, '#343045');
+        } }
     function treeSprite(x, y) {
         if (!visibleArt(x - 44, y - 54, 88, 84))
             return;
@@ -1195,7 +1353,6 @@ export const ready = (async () => {
         }
         lantern(x + w / 2 - 33, back ? y + 4 : y + h - 38, false);
         lantern(x + w / 2 + 33, back ? y + 4 : y + h - 38, false);
-        label(l, x + w / 2, y - 35);
     }
     function forgeDecor(n) {
         const x = 560, y = 90, w = 240, h = 190;
@@ -1239,18 +1396,26 @@ export const ready = (async () => {
             rect(x + 160 + i * 13, y + 40, 11, 6, '#7e94be');
             rect(x + 162 + i * 13, y + 41, 7, 2, '#d2ebff');
         }
-        rect(x + 165, y + 113, 43, 9, '#292747');
-        rect(x + 170, y + 111, 32, 5, '#adbeda');
-        rect(x + 178, y + 122, 15, 15, '#596797');
-        rect(x + 167, y + 136, 36, 6, '#393c63');
-        if (n)
+        rect(x + 143, y + 113, 43, 9, '#292747');
+        rect(x + 148, y + 111, 32, 5, '#adbeda');
+        rect(x + 156, y + 122, 15, 15, '#596797');
+        rect(x + 145, y + 136, 36, 6, '#393c63');
+        const strike = (Math.sin(elapsed * 5) + 1) / 2;
+        if (n) {
             npcSprite(n, true);
-        const strike = (Math.sin(elapsed * 5) + 1) / 2, hx = x + 135 + strike * 16, hy = y + 110 - strike * 25;
-        pixelLine(x + 130, y + 116, hx, hy, '#ba8b58', 4);
-        worldSprite('martillo', hx, hy, -.5 + strike * .65, .6, 3, 21);
+            const pal = NPC_COLORS.herrero, ang = .28 - strike * 1.65, hx = n.x + 16 + Math.cos(ang) * 7, hy = n.y - 9 + Math.sin(ang) * 10, sx = n.x + 11, sy = n.y - 12, ex = sx + (hx - sx) * .56, ey = sy + (hy - sy) * .56 + 3;
+            pixelLine(sx, sy, ex, ey, pal.k, 7);
+            pixelLine(ex, ey, hx, hy, pal.k, 6);
+            pixelLine(sx + 1, sy + 1, ex, ey, pal.B, 4);
+            pixelLine(ex + 1, ey, hx, hy, pal.D, 3);
+            worldSprite('martillo', hx, hy, ang + Math.PI / 4, .7, 8, 16);
+            rect(hx - 2, hy - 2, 5, 5, pal.k);
+            rect(hx - 1, hy - 2, 3, 4, pal.p);
+            rect(hx - 1, hy + 1, 3, 1, pal.t);
+        }
         if (strike < .17)
             for (let i = 0; i < 6; i++)
-                rect(x + 170 + hash2(i, 17) * 21 - 10, y + 111 - hash2(i, 34) * 13, 2, 2, i % 2 ? '#fff5b4' : '#ff9b47');
+                rect(x + 154 + hash2(i, 17) * 21 - 10, y + 111 - hash2(i, 34) * 13, 2, 2, i % 2 ? '#fff5b4' : '#ff9b47');
         rect(x + 15, y + 151, w - 30, 31, '#4c3050');
         rect(x + 15, y + 181, w - 30, 5, '#2c2342');
         rect(x + 11, y + 146, w - 22, 12, '#996071');
@@ -1259,9 +1424,6 @@ export const ready = (async () => {
             rect(x + 18 + i * 29, y + 158, 2, 22, '#67405c');
         rect(x + 28, y + 142, 19, 4, '#a9c5e0');
         rect(x + 174, y + 140, 20, 6, '#9bb2d4');
-        label('Forja del herrero', x + w / 2, y - 20);
-        if (n && n === near)
-            label('F · Comerciar', x + w / 2, y + h + 40);
     }
     function gardenDecor() { const x = 1215, y = 295; for (let i = 0; i < 2; i++) {
         rect(x, y + i * 38, 110, 31, '#684665');
@@ -1300,13 +1462,14 @@ export const ready = (async () => {
         ctx.ellipse(x, y + 12, 20, 6, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+        if (hoveredHub()?.n === n) {
+            const outline = Object.fromEntries(Object.keys(pal).map(k => [k, '#ffd479']));
+            for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2]])
+                drawCharacterArt(art, outline, x + dx, y + dy, { bob });
+        }
         drawCharacterArt(art, pal, x, y, { bob });
         if (n.id === 'herrero') {
             const q = (1 + Math.sin(elapsed * 5)) * .5;
-            if (working) {
-                rect(x + 13, y - 8 - q * 2, 5, 6, pal.k);
-                rect(x + 14, y - 7 - q * 2, 3, 4, pal.p);
-            }
             rect(x - 9, y - 12 + bob, 5, 2, '#ac866f');
             rect(x + 5, y - 12 + bob, 5, 2, '#ac866f');
         }
@@ -1404,7 +1567,6 @@ export const ready = (async () => {
             }
             runeDiamond(x, y + 48, '#97637b', 7);
         }
-        label('Zona ' + (i + 1), x, y + 80);
     }
     function stairway(x, y, w, steps) { for (let j = 0; j < steps; j++) {
         const yy = y + j * 9;
@@ -1438,7 +1600,57 @@ export const ready = (async () => {
         }
         rect(WW / 2 - 60, WH - 30, 120, 30, '#242b43');
         rect(WW / 2 - 56, WH - 28, 112, 2, '#456677');
-        label('↓ Aldea', WW / 2, WH - 12);
+    }
+    function hoveredHub() {
+        if (!mouse.on || menu || zone === 'dungeon')
+            return null;
+        const x = mouse.x / zoom + cam.x, y = mouse.y / zoom + cam.y;
+        if (zone === 'aldea') {
+            for (const n of HUBS.aldea.npcs) {
+                const smith = n.id === 'herrero', cx = smith ? n.interactX : n.x, cy = smith ? n.interactY : n.y;
+                if (Math.abs(x - n.x) < 25 && y > n.y - 40 && y < n.y + 14 || smith && Math.abs(x - cx) < 82 && Math.abs(y - cy) < 23)
+                    return { type: 'npc', n, x: n.x, y: n.y, name: n.n };
+            }
+            if (x > WW - 85 && y > 400 && y < 500)
+                return { type: 'exit', x: WW - 35, y: 450, name: 'Entrada a las ruinas' };
+        }
+        else {
+            const g = PRE_GATES[0];
+            if (Math.abs(x - g.x) < 54 && y >= g.y && y <= g.y + 85)
+                return { type: 'gate', x: g.x, y: g.y, name: 'Zona 1' };
+            if (Math.abs(x - WW / 2) < 60 && y > WH - 42)
+                return { type: 'exit', x: WW / 2, y: WH - 15, name: 'Aldea' };
+        }
+        return null;
+    }
+    function drawHubHighlight() {
+        const h = hoveredHub();
+        if (!h)
+            return;
+        const c = '#ffd479';
+        if (h.type === 'npc') {
+            if (h.n.id === 'cofre') {
+                ctx.strokeStyle = c;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(h.x - 21, h.y - 17, 42, 33);
+            }
+            label(h.name, h.x, h.y - 47);
+        }
+        else if (h.type === 'gate') {
+            for (let j = 0; j < 7; j++) {
+                const half = j === 0 ? 18 : j === 1 ? 27 : j === 2 ? 34 : 39;
+                rect(h.x - half - 2, h.y + j * 8, 2, 9, c);
+                rect(h.x + half, h.y + j * 8, 2, 9, c);
+            }
+            rect(h.x - 39, h.y + 64, 78, 2, c);
+            label(h.name, h.x, h.y + 85);
+        }
+        else {
+            ctx.strokeStyle = c;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(h.x - 32, h.y - 14, 64, 28);
+            label(h.name, h.x, h.y - 22);
+        }
     }
     function drawHub() {
         const h = HUBS[zone], pre = zone === 'pre';
@@ -1491,7 +1703,6 @@ export const ready = (async () => {
             moonPool(0, 530, 24, 340);
             moonPool(WW - 24, 560, 24, 310);
             groundPath(WW - 60, 400, 60, 100);
-            label('Pre-dungeon →', WW - 100, 390);
         }
         for (const [x, y, w, hh, c, l, back] of h.bld)
             if (l !== 'Herrero')
@@ -1510,12 +1721,10 @@ export const ready = (async () => {
                 chestSprite(n.x, n.y);
             else
                 npcSprite(n);
-            label(n.n, n.x, n.y - 46);
-            if (n === near)
-                label('F: interactuar', n.x, n.y + 36);
         }
         if (pre)
             drawPreRuins();
+        drawHubHighlight();
         ctx.strokeStyle = '#4f6397';
         ctx.lineWidth = 6;
         ctx.strokeRect(0, 0, WW, WH);
@@ -1578,8 +1787,6 @@ export const ready = (async () => {
             if (!labMode)
                 drawMinimap();
         }
-        else
-            ctx.fillText(zone === 'pre' ? 'PRE-DUNGEON' : 'ALDEA', W / 2, 24);
         if (labMode) {
             ctx.fillStyle = '#e7bd72';
             ctx.font = '12px system-ui';
@@ -1595,7 +1802,7 @@ export const ready = (async () => {
     let AC = null, muted = false;
     const lastS = {};
     function sfx(n) {
-        if (muted)
+        if (muted || volume <= 0)
             return;
         const t = performance.now();
         if (lastS[n] && t - lastS[n] < 50)
@@ -1611,8 +1818,8 @@ export const ready = (async () => {
             o.type = P[3];
             o.frequency.setValueAtTime(P[0], T);
             o.frequency.exponentialRampToValueAtTime(P[1], T + P[2]);
-            g.gain.setValueAtTime(.07, T);
-            g.gain.exponentialRampToValueAtTime(.001, T + P[2]);
+            g.gain.setValueAtTime(Math.max(.001, .1 * volume), T);
+            g.gain.exponentialRampToValueAtTime(.0001, T + P[2]);
             o.connect(g);
             g.connect(AC.destination);
             o.start();
@@ -2006,23 +2213,78 @@ export const ready = (async () => {
     }
     const resume = () => { menu = null; close(); };
     // Pausa (Esc), independiente del inventario.
+    function identityHeader() { const max = level >= MAXLVL, ratio = max ? 100 : Math.max(0, Math.min(100, xp / xpNeed(level) * 100)); return '<div class="identity"><strong>' + escHtml(characterName) + '</strong><div><span>Nivel ' + level + '</span><span>' + (max ? 'MAX' : xp + ' / ' + xpNeed(level) + ' XP') + '</span></div><div class="xp-track" role="progressbar" aria-valuenow="' + Math.round(ratio) + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + ratio + '%"></i></div></div>'; }
+    const PREF_KEY = 'elementum-ui-settings-v1';
+    let volume = 0.7;
+    function savePrefs() { try {
+        localStorage.setItem(PREF_KEY, JSON.stringify({ volume, muted, lighting: ctx.lighting, bloom: ctx.bloomEnabled, immersive: document.body.classList.contains('immersive') }));
+    }
+    catch { } }
+    function setImmersive(on) { document.body.classList.toggle('immersive', on); savePrefs(); }
+    function restorePrefs() { try {
+        const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+        if (Number.isFinite(p.volume))
+            volume = clamp(p.volume, 0, 1);
+        if (typeof p.muted === 'boolean')
+            muted = p.muted;
+        if (typeof p.lighting === 'boolean')
+            ctx.lighting = p.lighting;
+        if (typeof p.bloom === 'boolean' && ctx.composer)
+            ctx.bloomEnabled = p.bloom;
+        document.body.classList.toggle('immersive', !!p.immersive);
+    }
+    catch { } }
+    const CONTROL_ROWS = [['W / ↑', 'Caminar hacia arriba'], ['A / ←', 'Caminar hacia la izquierda'], ['S / ↓', 'Caminar hacia abajo'], ['D / →', 'Caminar hacia la derecha'], ['Ratón', 'Apuntar'], ['Clic izquierdo / Espacio', 'Atacar (arco: mantener y soltar)'], ['Clic derecho', 'Cancelar objetivo de hechizo'], ['Shift', 'Voltereta'], ['1, 2, 3, 4, 5', 'Lanzar hechizo de la ranura'], ['F', 'Interactuar'], ['R', 'Poción de vida'], ['I / Tab', 'Inventario'], ['K', 'Libro de hechizos'], ['U', 'Pasivas'], ['M', 'Silenciar sonido'], ['Esc', 'Cerrar / Atrás / Pausa'], ['Rueda del ratón', 'Zoom'], ['F7', 'Bloom'], ['F8', 'Iluminación'], ['F9', 'FPS'], ['T (tester)', 'Laboratorio']];
+    function settingsMenu(tab = 'controls') {
+        menu = 'settings';
+        const tabs = [['controls', 'Controles'], ['graphics', 'Gráficos'], ['audio', 'Sonido'], ['profile', 'Personaje']].map(([id, label]) => '<button data-setting="' + id + '" ' + (tab === id ? 'class="active" aria-current="true"' : '') + '>' + label + '</button>').join('');
+        let body = tab === 'controls' ? '<div class="control-list">' + CONTROL_ROWS.map(([k, v]) => '<div><kbd>' + k + '</kbd><span>' + v + '</span></div>').join('') + '</div>' : tab === 'graphics' ? '<div class="settings-fields"><label>Modo de pantalla<select id="display-mode"><option value="window">Ventana</option><option value="immersive">Pantalla completa (ventana del navegador)</option></select></label><label><input id="setting-light" type="checkbox" ' + (ctx.lighting ? 'checked' : '') + '> Iluminación dinámica</label><label><input id="setting-bloom" type="checkbox" ' + (ctx.bloomEnabled ? 'checked' : '') + ' ' + (!ctx.composer ? 'disabled' : '') + '> Bloom HDR</label><label><input id="setting-fps" type="checkbox" ' + (ctx.showStats ? 'checked' : '') + '> Mostrar FPS</label><button id="native-fullscreen">Pantalla completa nativa</button><p>El navegador puede salir del modo nativo al pulsar Esc. El modo de ventana completa conserva Esc para los menús.</p></div>' : tab === 'audio' ? '<div class="settings-fields"><label>Volumen de efectos <output id="vol-label">' + Math.round(volume * 100) + '%</output><input id="setting-volume" type="range" min="0" max="100" value="' + Math.round(volume * 100) + '"></label><label><input type="checkbox" id="setting-mute" ' + (muted ? 'checked' : '') + '> Silenciar</label><button id="sound-test">Probar sonido</button></div>' : '<div class="settings-fields"><label>Nombre del personaje<input id="character-name" maxlength="24" value="' + escHtml(characterName) + '"></label><button id="save-name">Guardar nombre</button><p>Alias del personaje guardado con tu progreso. Las invitaciones todavía funcionan por código privado.</p><p id="name-status" role="status"></p></div>';
+        modal('Ajustes', '', [{ l: 'Volver a pausa', f: pauseMenu }], '<div class="rpg-tabs">' + tabs + '</div>' + body);
+        $('info').onclick = e => { const c = e.target.closest('[data-setting]'); if (c)
+            settingsMenu(c.dataset.setting); };
+        if (tab === 'graphics') {
+            $('display-mode').value = document.body.classList.contains('immersive') ? 'immersive' : 'window';
+            $('display-mode').onchange = e => { setImmersive(e.target.value === 'immersive'); if (e.target.value === 'window' && document.fullscreenElement)
+                document.exitFullscreen().catch(() => { }); };
+            $('setting-light').onchange = e => { ctx.lighting = e.target.checked; savePrefs(); };
+            $('setting-bloom').onchange = e => { ctx.bloomEnabled = e.target.checked; savePrefs(); };
+            $('setting-fps').onchange = () => ctx.toggleStats();
+            $('native-fullscreen').onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : $('game-wrap').requestFullscreen(); p?.catch(() => note('Pantalla completa no disponible')); };
+        }
+        if (tab === 'audio') {
+            $('setting-volume').oninput = e => { volume = Number(e.target.value) / 100; $('vol-label').textContent = e.target.value + '%'; savePrefs(); };
+            $('setting-mute').onchange = e => { muted = e.target.checked; savePrefs(); };
+            $('sound-test').onclick = () => sfx('pick');
+        }
+        if (tab === 'profile')
+            $('save-name').onclick = () => { if (zone === 'dungeon' || coopMode) {
+                $('name-status').textContent = 'Cambiá el alias en una zona segura individual.';
+                return;
+            } const name = $('character-name').value.trim().replace(/\s+/g, ' '); if (name.length < 2 || name.length > 24 || !/^[\p{L}\p{N} _-]+$/u.test(name)) {
+                $('name-status').textContent = 'Usá de 2 a 24 letras, números, espacios o guiones.';
+                return;
+            } characterName = name; if (guestMode)
+                saveGuest();
+            else if (cloudReady)
+                saveSafe(); $('name-status').textContent = 'Nombre actualizado.'; };
+    }
     function pauseMenu() {
         menu = 'pause';
         Object.keys(keys).forEach(k => keys[k] = false); // evita teclas "pegadas" al reanudar
         if (labMode) {
-            labMenu();
+            modal('Pausa del laboratorio', '', [{ l: 'Reanudar', f: resume }, { l: 'Laboratorio de hechizos', f: labMenu }, { l: 'Ajustes', f: () => settingsMenu() }]);
             return;
         }
         if (guestMode) {
-            modal('Pausa', zone === 'dungeon' ? 'Salir descarta esta expedición y conserva el último guardado local.' : 'Modo invitado · guardado local en este navegador.', [{ l: 'Reanudar', f: resume }, { l: 'Volver al menú de acceso', f: leaveGuest }]);
+            modal('Pausa', zone === 'dungeon' ? 'Salir descarta esta expedición y conserva el último guardado local.' : 'Modo invitado · guardado local en este navegador.', [{ l: 'Reanudar', f: resume }, { l: 'Ajustes', f: () => settingsMenu() }, { l: 'Volver al menú de acceso', f: leaveGuest }]);
             return;
         }
         if (coopMode) {
-            modal('Pausa', 'Cooperativo experimental: recompensas temporales. Salir devuelve tu personaje al último guardado individual.', [{ l: 'Reanudar', f: resume }, { l: 'Salir de la prueba cooperativa', f: () => { stopCoop(); resume(); } }]);
+            modal('Pausa', 'Cooperativo experimental: recompensas temporales. Salir devuelve tu personaje al último guardado individual.', [{ l: 'Reanudar', f: resume }, { l: 'Ajustes', f: () => settingsMenu() }, { l: 'Salir de la prueba cooperativa', f: () => { stopCoop(); resume(); } }]);
             return;
         }
         modal('Pausa', zone === 'dungeon' ? 'Cerrar sesión descarta la expedición actual y recupera el último guardado seguro.' : 'Tu progreso se guarda en la nube.', [
-            { l: 'Reanudar', f: resume }, ...(zone !== 'dungeon' ? [{ l: 'Grupo privado (beta)', f: () => openParty() }] : []), { l: 'Guardar y cerrar sesión', f: () => leaveAccount() }
+            { l: 'Reanudar', f: resume }, { l: 'Ajustes', f: () => settingsMenu() }, ...(zone !== 'dungeon' ? [{ l: 'Grupo privado (beta)', f: () => openParty() }] : []), { l: 'Guardar y cerrar sesión', f: () => leaveAccount() }
         ]);
     }
     // ---- Inventario (Tab / I): [muñeco de equipo | características y elementos] y debajo la mochila.
@@ -2478,7 +2740,7 @@ export const ready = (async () => {
         const cells = [potions ? '<div class="cell" data-a="pot" title="Poción de vida: cura 40">🧪 ×' + potions + '</div>' : '<div class="cell empty" title="Consumibles">🧪</div>'];
         for (let i = 0; i < BAG_MAX; i++)
             cells.push(tipCell(bag[i], 'bag:' + i, ''));
-        modal('Inventario', 'El mundo sigue activo mientras tenés abierto el inventario.', [], navHead() + '<div class="inventory-layout"><section class="inv-section equip-section"><h3>Equipamiento</h3><div class="equip-grid">' + doll + '</div><p class="equip-status" id="equip-status">' + (selectedEquipSlot ? SLOT_N[selectedEquipSlot] + (equip[selectedEquipSlot] ? ' · ' + escHtml(equip[selectedEquipSlot].name) : ' · Vacío') : 'Seleccioná una ranura') + '</p></section><section class="inv-section"><h3>Mochila · ' + bag.length + '/' + BAG_MAX + '</h3><div class="bag cleanbag">' + cells.join('') + '</div>' + (zone === 'dungeon' ? '<div class="drop-zone" id="drop-zone">Arrastrá aquí o fuera del inventario para tirar</div>' : '') + '</section><section class="inv-section stats-section"><h3>Características</h3><div class="stats compact">' + rows + '</div></section></div>');
+        modal('Inventario', '', [], navHead() + identityHeader() + '<div class="inventory-layout"><section class="inv-section equip-section"><h3>Equipamiento</h3><div class="equip-grid">' + doll + '</div><p class="equip-status" id="equip-status">' + (selectedEquipSlot ? SLOT_N[selectedEquipSlot] + (equip[selectedEquipSlot] ? ' · ' + escHtml(equip[selectedEquipSlot].name) : ' · Vacío') : 'Seleccioná una ranura') + '</p></section><section class="inv-section"><h3>Mochila · ' + bag.length + '/' + BAG_MAX + '</h3><div class="bag cleanbag">' + cells.join('') + '</div>' + (zone === 'dungeon' ? '<div class="drop-zone" id="drop-zone">Arrastrá aquí o fuera del inventario para tirar</div>' : '') + '</section><section class="inv-section stats-section"><h3>Características</h3><div class="stats compact">' + rows + '</div></section></div>');
         bindTips();
         $('info').onclick = e => { const t = e.target.closest('[data-a]'); if (!t)
             return; const a = t.dataset.a; if (a.startsWith('nav:'))
@@ -3686,6 +3948,7 @@ export const ready = (async () => {
         if (k === 'f8') {
             e.preventDefault();
             ctx.toggleLighting();
+            savePrefs();
             return;
         }
         if (k === 'f9') {
@@ -3696,9 +3959,19 @@ export const ready = (async () => {
         if (k === 'f7') {
             e.preventDefault();
             ctx.toggleBloom();
+            savePrefs();
             return;
         }
-        if (!$('account-screen').hidden || e.target?.closest?.('input,textarea,form'))
+        if (!$('account-screen').hidden)
+            return;
+        if (k === 'escape' && menu) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.repeat)
+                press(k, false);
+            return;
+        }
+        if (e.target?.closest?.('input,textarea,form'))
             return;
         if (menu === 'inv') {
             if (['tab', 'i', 'escape', 'k', 'u'].includes(k)) {
@@ -3707,7 +3980,7 @@ export const ready = (async () => {
             }
             return;
         }
-        if (e.target?.closest?.('button') && !(labMode && ['t', 'escape'].includes(k)))
+        if (e.target?.closest?.('button') && k !== 'escape' && !(labMode && k === 't'))
             return;
         if (['tab', ' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k))
             e.preventDefault();
@@ -3754,6 +4027,13 @@ export const ready = (async () => {
             invMenu();
             return;
         } // clic en la mochila
+        if (e.button === 0 && zone !== 'dungeon' && !menu) {
+            const h = hoveredHub();
+            if (h?.type === 'npc' && near === h.n) {
+                ({ herrero, tienda, cofre, elementalista })[h.n.id]();
+                return;
+            }
+        }
         press('mouse' + e.button, false);
     });
     canvas.addEventListener('contextmenu', e => { e.preventDefault(); spellAim = null; labReposition = false; });
@@ -3771,14 +4051,14 @@ export const ready = (async () => {
     window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; release(k); });
     window.addEventListener('blur', () => { Object.keys(keys).forEach(k => keys[k] = false); if (running && !menu)
         pauseMenu(); });
-    $('fs').onclick = e => { const w = $('game-wrap'); document.fullscreenElement ? document.exitFullscreen() : w.requestFullscreen(); e.currentTarget && e.currentTarget.blur && e.currentTarget.blur(); };
+    $('fs').onclick = e => { setImmersive(!document.body.classList.contains('immersive')); e.currentTarget?.blur(); };
     // --- Persistencia beta: guardado individual, no autoritativo, exclusivamente en zonas seguras.
     const cloud = window.supabase?.createClient('https://flwgyppnjnpmayvgfgif.supabase.co', 'sb_publishable_SnCW3MKxnAudN3Dh7spJkw_Nyd3yP-h', { auth: { storageKey: 'elementum-online-beta-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     let guestMode = false, guestSaved = '', cloudReady = false, cloudUser = null, cloudRev = 0, cloudLast = '', cloudBusy = null, cloudConflict = false, authBusy = false, recovering = false, entering = false, partyBusy = false, partyState = null, partyCode = '', partyUntil = 0, partyMessage = '';
     const status = t => { $('save-status').hidden = !t; $('save-status').textContent = t; };
     const accountMessage = t => { $('account-message').textContent = t; };
     const clone = v => JSON.parse(JSON.stringify(v));
-    function checkpoint() { return clone({ schema: 1, level, xp, gold, stash, potions, wLv, el, elems, learned, spellSlots, bag, chest, equip, itemId }); }
+    function checkpoint() { return clone({ schema: 1, level, xp, gold, stash, potions, wLv, el, elems, learned, spellSlots, bag, chest, equip, itemId, characterName, marketIds, marketBought }); }
     function restoreCheckpoint(v) {
         if (v && v.schema === 1) {
             v = clone(v);
@@ -3809,6 +4089,9 @@ export const ready = (async () => {
             throw Error('Elementos incompatibles.');
         if (!v.learned || Object.entries(v.learned).some(([k, n]) => !Object.hasOwn(SPELLS, k) || !integer(n, 1, 5)) || !Array.isArray(v.spellSlots) || v.spellSlots.length !== 5 || v.spellSlots.some(k => k !== null && !Object.hasOwn(v.learned, k)))
             throw Error('Hechizos incompatibles.');
+        characterName = typeof v.characterName === 'string' ? v.characterName.slice(0, 24) : 'Aventurero';
+        marketIds = Array.isArray(v.marketIds) && v.marketIds.length === 4 && v.marketIds.every(id => Object.hasOwn(SPELLS, id) && SPELLS[id].kind !== 'heal') && new Set(v.marketIds.map(id => SPELLS[id].element)).size === 4 ? v.marketIds.slice() : [];
+        marketBought = Array.isArray(v.marketBought) ? v.marketBought.filter(id => marketIds.includes(id)) : [];
         level = v.level;
         xp = v.xp;
         gold = v.gold;
@@ -4191,7 +4474,7 @@ export const ready = (async () => {
     // --- Mundo cooperativo temporal, autoridad del anfitrión (no modifica guardados).
     let coopMode = false, coopHost = false, coopBackup = null, coopBusy = false, coopSession = '', coopParty = '', coopWorldKey = '', coopRoomSerial = 0, coopEnemySerial = 0, coopSeq = 0, coopEvents = [], coopAcks = {}, coopAwards = [], coopReceived = new Set(), coopPeers = [], coopLastOk = 0, coopLastHost = 0, coopXpTotal = 0, coopXpApplied = 0, coopRenderDt = 1 / 60, coopRtt = 0, coopEnemyVisual = new Map();
     const coopKey = () => coopSession + ':' + coopRoomSerial;
-    const coopPose = () => ({ session: coopSession, zone, key: coopHost ? coopKey() : coopWorldKey, x: Math.round(player.x), y: Math.round(player.y), faceX: player.faceX, faceY: player.faceY, weapon: wpn, shield: !!equip.mano2, moving: !!(keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright), attack: !!attackAnim, free: BAG_MAX - bag.length, events: coopHost ? [] : coopEvents });
+    const coopPose = () => ({ session: coopSession, alias: characterName, zone, key: coopHost ? coopKey() : coopWorldKey, x: Math.round(player.x), y: Math.round(player.y), faceX: player.faceX, faceY: player.faceY, weapon: wpn, shield: !!equip.mano2, moving: !!(keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright), attack: !!attackAnim, free: BAG_MAX - bag.length, events: coopHost ? [] : coopEvents });
     function coopSnapshot() { return { session: coopSession, key: coopKey(), zone, room, cx, cy, map: zone === 'dungeon' ? map.map(row => row.map(r => r ? { x: r.x, y: r.y, type: r.type, seed: r.seed, broken: r.broken, state: r.state, seen: r.seen, cleared: r.cleared, n: r.n, wave: r.wave, waves: r.waves, rewarded: r.rewarded, loot: r.x === cx && r.y === cy ? r.loot : [] } : null)) : null, enemies: zone === 'dungeon' ? enemies : [], xp: runXp, completedXp: coopXpTotal, acks: coopAcks, awards: coopAwards }; }
     function validPeer(p) { return p && ['aldea', 'pre', 'dungeon'].includes(p.zone) && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.x <= 1500 && p.y >= 0 && p.y <= 900 && Number.isFinite(p.faceX) && Number.isFinite(p.faceY) && typeof p.session === 'string' && p.session.length < 100; }
     async function startCoop(host) {
@@ -4500,7 +4783,7 @@ export const ready = (async () => {
                 worldSprite('mano2', x + Math.sin(a) * 14, y - Math.cos(a) * 14, 0, .8);
             if (p.attack)
                 rect(x + Math.cos(a) * 23, y + Math.sin(a) * 23, 4, 4, '#e7bd72');
-            label(peer.host ? 'Anfitrión' : 'Compañero ' + n, x, y - 43);
+            label(typeof p.alias === 'string' && /^[\p{L}\p{N} _-]{2,24}$/u.test(p.alias) ? p.alias : peer.host ? 'Anfitrión' : 'Compañero ' + n, x, y - 42);
         }
     }
     setInterval(syncCoop, 120);
@@ -4900,6 +5183,7 @@ export const ready = (async () => {
         e.preventDefault();
         e.returnValue = '';
     } });
+    restorePrefs();
     bootCloud();
     requestAnimationFrame(loop);
 })();

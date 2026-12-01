@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elementum — Prototipo 0.26 · Arcane Impact tester</title>
+<title>Elementum — Prototipo 0.28 · Arcane Interface + Bastión tester</title>
 <style>
   :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
   * { box-sizing:border-box }
@@ -198,11 +198,48 @@
   #save-status{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);z-index:2;background:#10151cdd;color:#c4cbd3;padding:3px 7px;border-radius:4px;font-size:11px;pointer-events:none}
   #save-status[hidden]{display:none}
   #three-load[hidden]{display:none!important}
+
+/* Unified RPG panels, high contrast, visible keyboard focus and compact grids. */
+#modal-text:empty,#choices:empty{display:none}
+#mdl{--ui-ink:#12172b;--ui-panel:#20263c;--ui-line:#4c5875;--ui-accent:#e8bc78;background:#151b2d;border:1px solid #8a795e;color:#f0e9dd}
+#mdl button:focus-visible,#mdl [tabindex]:focus-visible{outline:2px solid #75dcf5;outline-offset:2px}
+#mdl.trade-panel,#mdl.settings-panel{width:98%;max-width:1260px;max-height:96%;overflow:auto;padding:12px;border-radius:4px}
+#mdl.trade-panel h2,#mdl.settings-panel h2{font-size:20px;margin:0 0 4px;letter-spacing:.04em}
+#mdl.trade-panel #modal-text{margin:4px 0 8px;font-size:13px}
+#mdl.trade-panel #choices,#mdl.settings-panel #choices{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+#mdl button{border:1px solid #7e705e;background:#292f44;color:#f6e8cd;border-radius:3px;min-height:34px;padding:7px 10px}
+#mdl button:hover:enabled,#mdl button.active{background:#5b4b42;border-color:#e8bc78}
+.vault-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr) minmax(0,1fr);gap:10px;text-align:left;align-items:start}
+.vault-pane{min-width:0;background:#1a2035;border:1px solid #48536c;padding:8px}
+.vault-pane h3{margin:0 0 7px;font-size:14px;color:#e8bc78;text-align:center}
+.vault-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#48536c;border:1px solid #48536c}
+.vault-grid .vault-cell{min-width:0;min-height:0;aspect-ratio:1;max-height:none;height:auto;background:#11182b;border:1px solid #344057;border-radius:0;padding:2px;cursor:pointer}
+.vault-grid .vault-cell svg{width:88%;height:88%;max-width:100%;max-height:100%}
+.vault-grid .vault-cell.chosen,.gear-slot.chosen{outline:2px solid #f4cb83;outline-offset:-2px;background:#3a3446}
+.vault-grid .empty{cursor:default;border:1px solid #29334b}
+.character-grid{display:grid;grid-template-columns:minmax(48px,1fr) minmax(0,1.55fr) minmax(48px,1fr);gap:4px;align-items:center}
+.character-grid>div:not(.portrait){display:grid;gap:3px}
+#mdl .gear-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;min-height:39px;background:#11182b;border-color:#46516d;min-width:0}
+.gear-slot svg{width:25px;height:25px;flex:none!important}.gear-slot span{font-size:9px;white-space:normal;line-height:1.1}.gear-slot.blocked{opacity:.45}
+.portrait{min-width:0;position:relative;background:radial-gradient(ellipse,#34425c,#141a2d 70%);align-self:stretch;display:flex;align-items:center;justify-content:center}
+.character-art{width:100%;max-height:220px;image-rendering:pixelated}.portrait-weapon{position:absolute;right:0;bottom:15%;transform:rotate(-25deg);pointer-events:none}.portrait-weapon svg{width:36px;height:36px}
+.character-summary{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;font-size:11px;color:#d9dfed;margin-top:8px}
+.trade-feedback{min-height:20px;color:#cbd9ed;font-size:12px;margin:6px 0}.trade-actions{min-height:34px;display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
+.rpg-tabs{display:flex;gap:4px;border-bottom:1px solid #8a795e;margin:5px 0 10px}.rpg-tabs button{flex:1}
+.decode-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;text-align:left}.decode-layout p{font-size:12px;line-height:1.3}.decode-slots{display:flex;gap:6px;justify-content:center}.decode-slots .cell{width:56px;height:56px}.decode-layout hr{border:0;border-top:1px solid #4a5570;margin:10px 0}
+.identity{text-align:left;max-width:250px;margin:3px 0 8px;color:#f1e9db}.identity strong{font-size:16px}.identity>div:not(.xp-track){display:flex;justify-content:space-between;font-size:11px;color:#b9daef}.xp-track{height:6px;background:#26344c;margin-top:4px}.xp-track i{height:100%;display:block;background:#5ed6fa}
+
+.control-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;text-align:left}.control-list>div{display:grid;grid-template-columns:minmax(90px,1fr) 1.3fr;gap:8px;align-items:center;border-bottom:1px solid #354057;padding:5px 0;font-size:12px}
+.settings-fields{display:grid;gap:12px;text-align:left;max-width:520px;margin:12px auto}.settings-fields label{display:block;color:#e5e9f1}.settings-fields select,.settings-fields input:not([type=checkbox]){width:100%;margin-top:5px;background:#11182b;color:#f1ebdd;border:1px solid #56647f;padding:8px}.settings-fields input[type=checkbox]{accent-color:#e7bd72}.settings-fields p{font-size:12px}
+body.immersive{overflow:hidden}body.immersive>header,body.immersive>#bottom{display:none!important}body.immersive #game-wrap{position:fixed;inset:0;width:100vw;height:100dvh;border:0;border-radius:0;display:grid;place-items:center;max-width:none}body.immersive canvas{width:min(100vw,160dvh);height:auto;max-height:100dvh;object-fit:contain;object-position:center}
+@media(min-width:1000px){.vault-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:680px){.vault-layout{grid-template-columns:1fr 1fr}.character-pane{grid-column:1/-1;grid-row:2}.character-grid{max-width:340px;margin:auto}.character-art{max-height:130px}.decode-layout,.control-list{grid-template-columns:1fr}#mdl.trade-panel{max-height:96%}}
+
 </style>
 </head>
 <body>
 <header>
-  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.26 · Arcane Impact tester · Online beta</div></div>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.28 · Arcane Interface + Bastión tester · Online beta</div></div>
   <button id="fs">⛶ Pantalla completa</button></header>
 <div id="game-wrap"><div id="three-load" role="status" style="position:absolute;inset:0;display:grid;place-content:center;z-index:100;background:#171d20;color:#e7bd72;text-align:center;padding:24px">Inicializando motor Three.js…</div>
 <canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
