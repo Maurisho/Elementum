@@ -1,0 +1,30 @@
+{
+  "frames": [
+    {
+      "duration": 100,
+      "filename": "escudo",
+      "frame": {
+        "h": 64,
+        "w": 64,
+        "y": 0,
+        "x": 0
+      }
+    }
+  ],
+  "meta": {
+    "scale": "1",
+    "frameTags": [
+      {
+        "name": "idle",
+        "direction": "forward",
+        "to": 0,
+        "from": 0
+      }
+    ],
+    "image": "escudo.png",
+    "size": {
+      "h": 64,
+      "w": 64
+    }
+  }
+}

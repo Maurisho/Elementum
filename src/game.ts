@@ -12,8 +12,8 @@ export const ready=(async () => {
   await ctx.loadHeroSheet(new URL('../assets/hero-actions.png', import.meta.url).href);
   const W=canvas.width,H=canvas.height,tile=48,keys={};
   await ctx.loadHeroSheet(new URL('../assets/decoraciones/nocturna.png',import.meta.url).href,'floorSheet');
-  const [north,south,west,east,fountain]=await Promise.all(
-    ['norte','sur','oeste','este','fuente'].map(name=>loadDecoration(ctx,name))
+  const [north,south,west,east,fountain,shieldDecoration]=await Promise.all(
+    ['norte','sur','oeste','este','fuente','escudo'].map(name=>loadDecoration(ctx,name))
   );
   const gates={n:north,s:south,w:west,e:east};
   const gateTimes=new Map();
@@ -1038,6 +1038,17 @@ export const ready=(async () => {
     }
     drawFloorPatch(x,y,(salt%2)*2,2,2);
   }
+  const shieldRoomsByMap=new WeakMap();
+  function drawWallShield(rr){
+    if(!shieldRoomsByMap.has(map)){
+      const candidates=rooms().sort((a,b)=>(a.seed??0)-(b.seed??0)||a.y-b.y||a.x-b.x);
+      shieldRoomsByMap.set(map,new Set(candidates.slice(0,Math.round(candidates.length*0.4))));
+    }
+    if(!shieldRoomsByMap.get(map).has(rr))return;
+    const x=W/2+142;
+    rect(x+10,47,24,3,'#161b29');
+    ctx.drawImage(shieldDecoration.frames[0],x,10,40,40);
+  }
   function drawRoom(){
     const rr=curRoom(),accent=rr.type==='final'?'#e883aa':rr.type==='treasure'?'#ffc678':'#58d8eb';rect(0,0,W,H,NEON.ink);
     const seed=cx*31+cy*47;
@@ -1048,6 +1059,7 @@ export const ready=(async () => {
       ctx.drawImage(sprite,basin.x-56,basin.y-81,112,112);
     }
     battlements(rect,W,H,seed);
+    drawWallShield(rr);
     if(rr.type==='treasure'||rr.type==='final'){ctx.save();ctx.globalAlpha=.17;runeDiamond(W/2,H/2,accent,42);ctx.restore();}drawDoors();drawRoomFeature();
   }
   // Original low-resolution character art based on the supplied adventurer reference.
