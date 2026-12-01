@@ -1,3 +1,4 @@
+import {courtyard,battlements,paradeFountain} from './bastion.js';
 // @ts-nocheck — original simulation migrated incrementally.
 
 import { publishedRooms } from './published-rooms.js';
@@ -380,8 +381,7 @@ export const ready=(async () => {
         else continue;
       }
       rr.broken=[...broken,prop.id];
-      const organic=prop.kind==='flowers'||prop.kind==='shrub';
-      ctx.impacts.emit(prop.x,prop.y,angle,{element:organic?'tierra':null,gradient:organic?['#ecffd2','#edacd7','#87c592','#476b62']:['#ffe7bd','#c7a576','#9c7465','#584957']});
+      ctx.impacts.emit(prop.x,prop.y,angle,{gradient:['#eed5a8','#b99163','#728293','#394759']});
       sfx('hit');shake=Math.max(shake,2);
       if((!coopMode||coopHost)&&Math.random()<.14)loot.push({x:prop.x,y:prop.y,item:randomScroll()});
     }
@@ -563,7 +563,7 @@ export const ready=(async () => {
     for(const[p,q]of[[ix-6,25],[ix,20]]){ctx.fillStyle='#b8862f';ctx.beginPath();ctx.arc(p,q,8,0,7);ctx.fill();ctx.fillStyle='#f3cf7a';ctx.beginPath();ctx.arc(p,q,5.5,0,7);ctx.fill();}
     if(potions){ctx.font='12px system-ui';ctx.fillStyle='#d5d0c4';ctx.fillText('R · Pociones ×'+potions,W-16,48);}
     ctx.textAlign='center';ctx.fillStyle='#d5d0c4';ctx.font='13px system-ui';
-    if(zone==='dungeon'){ctx.fillText(labMode?'LABORATORIO ELEMENTAL':'ZONA 1 · PISO '+room,W/2,24);if(!labMode)drawMinimap();}
+    if(zone==='dungeon'){ctx.fillText(labMode?'LABORATORIO ELEMENTAL':'BASTIÓN · PISO '+room,W/2,24);if(!labMode)drawMinimap();}
     else ctx.fillText(zone==='pre'?'PRE-DUNGEON':'ALDEA',W/2,24);
     if(labMode){ctx.fillStyle='#e7bd72';ctx.font='12px system-ui';ctx.fillText('MODO TESTER · T: editar hechizo · 1: lanzar · F: recolocar objetivo',W/2,42);}
     if(coopMode){ctx.fillStyle='#e7bd72';ctx.font='11px system-ui';ctx.fillText('COOPERATIVO DE PRUEBA · '+(coopPeers.length+1)+'/4 · '+(coopHost?'Anfitrión':'Invitado')+(coopRtt?' · '+Math.round(coopRtt)+' ms':''),W/2,42);}
@@ -926,17 +926,11 @@ export const ready=(async () => {
   function runeDiamond(x,y,c,size=6){pixelLine(x,y-size,x+size,y,c,2);pixelLine(x+size,y,x,y+size,c,2);pixelLine(x,y+size,x-size,y,c,2);pixelLine(x-size,y,x,y-size,c,2);rect(x-1,y-1,2,2,'#efe5ff');}
   function drawRoom(){
     const rr=curRoom(),accent=rr.type==='final'?'#e883aa':rr.type==='treasure'?'#ffc678':'#58d8eb';rect(0,0,W,H,NEON.ink);
-    ancientFloor(42,42,W-84,H-77,cx*31+cy*47,false);drawTerrain(terrain(),rr.broken||0,rect);
-    for(let x=0;x<W;x+=32){stoneBlock(x,0,31,27,19);stoneBlock(x,H-30,31,29,25);}
-    for(let y=28;y<H-30;y+=24){stoneBlock(0,y,35,23,15);stoneBlock(W-35,y,35,23,15);}
-    rect(0,28,W,14,'#242a5b');rect(0,H-35,W,8,'#242a5b');rect(35,42,7,H-77,'#242a5b');rect(W-42,42,7,H-77,'#242a5b');
-    rect(42,42,W-84,3,'#34385a');rect(42,H-38,W-84,3,'#34385a');rect(42,42,3,H-80,'#34385a');rect(W-45,42,3,H-80,'#34385a');
-    // Banners, pillars and flowing water are confined to the wall perimeter.
-    for(const x of [100,220,W-220,W-100]){stoneBlock(x-14,4,28,30,5);rect(x-9,6,18,23,'#4c387b');rect(x-9,6,18,2,'#e9ad74');runeDiamond(x,17,accent,5);rect(x-7,29,14,2,'#d59b71');}
-    for(const [x,y] of [[22,100],[W-22,100],[22,H-94],[W-22,H-94]])arcaneCrystal(x,y,'cyan');
-    for(const side of [0,1]){const x=side?W-35:5;moonPool(x,160,29,76);for(let i=0;i<4;i++){const q=(elapsed*1.6+i*.25)%1;rect(x+6+i*5,165+q*56,2,8,'#87e7ff');}rect(x+4,229,21,2,'#8ee8f5');}
-    for(const x of [100,W-100]){rect(x-12,25,24,14,'#1a1f43');rect(x-9,26,18,10,'#9b646a');rect(x-7,24,14,6,'#f4af64');for(let i=0;i<5;i++){const t=(elapsed*3+i*.23)%1;ember(x+(i-2)*3,27-t*13,2+Math.floor((1-t)*2),FX_PALETTES.fuego);}rect(x-2,25,4,3,'#fff2bb');}
-    for(const [x,y] of [[52,58],[W-55,58],[52,H-51],[W-55,H-51]])for(let i=0;i<6;i++){const xx=x+(i%3-1)*5,yy=y+Math.floor(i/3)*8;flowerSprite(xx,yy,i%3?'#a878cb':'#55c7c5');}
+    const seed=cx*31+cy*47;
+    courtyard(rect,W,H,seed);
+    if(rr.type==='start')paradeFountain(rect,W/2-110,H/2-65,elapsed);
+    drawTerrain(terrain(),rr.broken||0,rect);
+    battlements(rect,W,H,seed);
     if(rr.type==='treasure'||rr.type==='final'){ctx.save();ctx.globalAlpha=.17;runeDiamond(W/2,H/2,accent,42);ctx.restore();}drawDoors();drawRoomFeature();
   }
   // Original low-resolution character art based on the supplied adventurer reference.
@@ -1200,7 +1194,7 @@ export const ready=(async () => {
     ctx.restore();
   }
   function draw(){
-    ctx.beginFrame();updateCamera();const lights=[];ctx.impacts.addLights(lights,3);if(player.shield>0)lights.push({x:player.x,y:player.y,r:95,color:'#ffc260',power:.6});if(elapsed<(player.windUntil||0))lights.push({x:player.x,y:player.y,r:90,color:'#39f5ab',power:.7});if(spellMotion){const a=spellMotion.a;lights.push({x:player.x,y:player.y,r:145,color:ELEMS[a.element].c,power:1.05});}for(const z of spellZones)if(lights.length<4)lights.push({x:z.x,y:z.y,r:Math.max(100,z.a.radius*1.8),color:ELEMS[z.a.element].c,power:.85});for(const p of projectiles)if(p.spell&&lights.length<5)lights.push({x:p.x,y:p.y,r:100,color:ELEMS[p.element].c,power:.8});for(const f of fx)if(f.kind!=='element_smoke'&&lights.length<5)lights.push({x:f.x,y:f.y,r:Math.max(80,f.rmax*1.3),color:f.color||'#ad53ff',power:.6*clamp(f.life/f.max,0,1)});if(zone==='dungeon'){const ambientLights=[{x:100,y:30,r:150,color:'#ff683f',power:.68},{x:W-100,y:30,r:150,color:'#ff683f',power:.68},{x:22,y:H-94,r:145,color:'#53dfff',power:.9},{x:W-22,y:100,r:145,color:'#53dfff',power:.9},{x:player.x,y:player.y,r:150,color:'#9eafff',power:.3}];lights.push(...ambientLights.slice(0,8-lights.length));}if(zone!=='dungeon'){const sources=zone==='aldea'?[{x:609,y:179,r:165,color:'#ff9c59',power:.98},{x:210,y:220,r:125,color:'#ffbb70',power:.8},{x:1120,y:220,r:140,color:'#ffb86b',power:.8},{x:740,y:730,r:150,color:'#ad84ff',power:.64},...[[350,375],[575,375],[820,375],[1175,375],[260,519],[950,519],[1370,519]].map(([x,y])=>({x,y,r:110,color:'#ffb565',power:.8}))]:PRE_GATES.flatMap((g,i)=>[-1,1].map(side=>({x:g.x+side*64,y:g.y+47,r:140,color:'#ffad62',power:.92+.06*Math.sin(elapsed*4+i+side)})));sources.sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));lights.push(...sources.filter(l=>visibleArt(l.x-l.r,l.y-l.r,l.r*2,l.r*2)).slice(0,8-lights.length));}ctx.beginWorld(zone==='dungeon'?.87:zone==='pre'?.78:.88,lights.map(l=>({...l,x:(l.x-cam.x)*zoom,y:(l.y-cam.y)*zoom,r:l.r*zoom})));ctx.save();ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
+    ctx.beginFrame();updateCamera();const lights=[];ctx.impacts.addLights(lights,3);if(player.shield>0)lights.push({x:player.x,y:player.y,r:95,color:'#ffc260',power:.6});if(elapsed<(player.windUntil||0))lights.push({x:player.x,y:player.y,r:90,color:'#39f5ab',power:.7});if(spellMotion){const a=spellMotion.a;lights.push({x:player.x,y:player.y,r:145,color:ELEMS[a.element].c,power:1.05});}for(const z of spellZones)if(lights.length<4)lights.push({x:z.x,y:z.y,r:Math.max(100,z.a.radius*1.8),color:ELEMS[z.a.element].c,power:.85});for(const p of projectiles)if(p.spell&&lights.length<5)lights.push({x:p.x,y:p.y,r:100,color:ELEMS[p.element].c,power:.8});for(const f of fx)if(f.kind!=='element_smoke'&&lights.length<5)lights.push({x:f.x,y:f.y,r:Math.max(80,f.rmax*1.3),color:f.color||'#ad53ff',power:.6*clamp(f.life/f.max,0,1)});if(zone==='dungeon'){const ambientLights=[{x:player.x,y:player.y,r:150,color:'#adbded',power:.28}];if(curRoom().type==='start')ambientLights.push({x:W/2-110,y:H/2-65,r:74,color:'#52e2e9',power:.54});lights.push(...ambientLights.slice(0,8-lights.length));}if(zone!=='dungeon'){const sources=zone==='aldea'?[{x:609,y:179,r:165,color:'#ff9c59',power:.98},{x:210,y:220,r:125,color:'#ffbb70',power:.8},{x:1120,y:220,r:140,color:'#ffb86b',power:.8},{x:740,y:730,r:150,color:'#ad84ff',power:.64},...[[350,375],[575,375],[820,375],[1175,375],[260,519],[950,519],[1370,519]].map(([x,y])=>({x,y,r:110,color:'#ffb565',power:.8}))]:PRE_GATES.flatMap((g,i)=>[-1,1].map(side=>({x:g.x+side*64,y:g.y+47,r:140,color:'#ffad62',power:.92+.06*Math.sin(elapsed*4+i+side)})));sources.sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));lights.push(...sources.filter(l=>visibleArt(l.x-l.r,l.y-l.r,l.r*2,l.r*2)).slice(0,8-lights.length));}ctx.beginWorld(zone==='dungeon'?.87:zone==='pre'?.78:.88,lights.map(l=>({...l,x:(l.x-cam.x)*zoom,y:(l.y-cam.y)*zoom,r:l.r*zoom})));ctx.save();ctx.scale(zoom,zoom);ctx.translate(-cam.x,-cam.y);
     if(shake>0)ctx.translate(Math.round((Math.random()-.5)*shake),Math.round((Math.random()-.5)*shake));
     if(zone==='dungeon')drawRoom();else drawHub();
     if(zone==='dungeon'&&curRoom().type==='start'){ctx.save();ctx.globalAlpha=.38;for(let i=0;i<36;i++){const a=i*Math.PI/18;rect(W/2+Math.cos(a)*36,H/2+Math.sin(a)*36,3,2,'#ad53ff');}runeDiamond(W/2,H/2,'#7c5cbd',12);ctx.restore();}

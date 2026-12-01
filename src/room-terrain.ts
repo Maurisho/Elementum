@@ -1,3 +1,4 @@
+import {supply} from './bastion.js';
 // The central cross (three tiles wide) connects the four door approaches.
 export const CELL=48, LEFT=72, TOP=84, COLS=17, ROWS=9;
 const directions=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -28,7 +29,7 @@ export function generateTerrain(seed,start=false){
       holes.add(id);
       if(random()<.65)holes.add(index(col,row+(top?1:-1)));
       const px=col+(left?-1:1);
-      props.push({id:corner,kind:['jar','barrel','shrub','flowers'][(corner+(seed>>>3))%4],
+      props.push({id:corner,kind:['shot','crate','shield','standard'][(corner+(seed>>>3))%4],
         x:LEFT+(px+.5)*CELL,y:TOP+(row+.5)*CELL});
     }
     if(!connected(holes))holes.clear();
@@ -65,22 +66,7 @@ export function drawTerrain(layout,broken,rect){
   for(const p of layout.props){
     if(Array.isArray(broken)?broken.includes(p.id):p.id<32&&(broken&(1<<p.id)))continue;
     const {x,y,kind}=p;
-    rect(x-12,y+2,24,4,'#19152e');
-    if(kind==='jar'||kind==='barrel'){
-      const jar=kind==='jar';
-      rect(x-9,y-18,18,19,jar?'#4e4b7e':'#634652');
-      rect(x-11,y-15,22,12,jar?'#726598':'#855b49');
-      rect(x-8,y-22,16,4,jar?'#b4a1ba':'#ac8260');
-      rect(x-7,y-21,14,2,'#3c3448');
-      for(const h of [-14,-5])rect(x-10,y+h,20,2,jar?'#7cd6ce':'#a19a98');
-    }else{
-      rect(x-3,y-10,6,12,'#665044');
-      for(let j=0;j<5;j++){
-        const xx=x+(j-2)*4,yy=y-8-(2-Math.abs(j-2))*3;
-        rect(xx-3,yy-3,7,8,'#285449');rect(xx,yy-4,4,3,'#69ac75');
-        if(kind==='flowers')rect(xx-1,yy-6,4,4,j%2?'#f497bf':'#bfa2f4');
-      }
-    }
+    supply(rect,x,y,kind);
   }
 }
 
@@ -108,7 +94,7 @@ export function inspectMap(tiles){
 export function customTerrain(maps,seed,required=null,type='combat'){
   if(!Array.isArray(maps))return null;
   const candidates=[];
-  const kinds={j:'jar',b:'barrel',a:'shrub',f:'flowers'};
+  const kinds={j:'shot',b:'crate',a:'shield',f:'standard'};
   for(const map of maps){
     const islands=inspectMap(map.tiles);
     const island=required?islands.find(g=>required.every(k=>g.doors.includes(k))
