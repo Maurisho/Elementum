@@ -1,3 +1,4 @@
+import { courtyard, battlements, paradeFountain } from './bastion.js';
 // @ts-nocheck — original simulation migrated incrementally.
 import { publishedRooms } from './published-rooms.js';
 import { createRenderer } from './render/three-renderer.js';
@@ -911,8 +912,7 @@ export const ready = (async () => {
                     continue;
             }
             rr.broken = [...broken, prop.id];
-            const organic = prop.kind === 'flowers' || prop.kind === 'shrub';
-            ctx.impacts.emit(prop.x, prop.y, angle, { element: organic ? 'tierra' : null, gradient: organic ? ['#ecffd2', '#edacd7', '#87c592', '#476b62'] : ['#ffe7bd', '#c7a576', '#9c7465', '#584957'] });
+            ctx.impacts.emit(prop.x, prop.y, angle, { gradient: ['#eed5a8', '#b99163', '#728293', '#394759'] });
             sfx('hit');
             shake = Math.max(shake, 2);
             if ((!coopMode || coopHost) && Math.random() < .14)
@@ -1574,7 +1574,7 @@ export const ready = (async () => {
         ctx.fillStyle = '#d5d0c4';
         ctx.font = '13px system-ui';
         if (zone === 'dungeon') {
-            ctx.fillText(labMode ? 'LABORATORIO ELEMENTAL' : 'ZONA 1 · PISO ' + room, W / 2, 24);
+            ctx.fillText(labMode ? 'LABORATORIO ELEMENTAL' : 'BASTIÓN · PISO ' + room, W / 2, 24);
             if (!labMode)
                 drawMinimap();
         }
@@ -2842,58 +2842,12 @@ export const ready = (async () => {
     function drawRoom() {
         const rr = curRoom(), accent = rr.type === 'final' ? '#e883aa' : rr.type === 'treasure' ? '#ffc678' : '#58d8eb';
         rect(0, 0, W, H, NEON.ink);
-        ancientFloor(42, 42, W - 84, H - 77, cx * 31 + cy * 47, false);
+        const seed = cx * 31 + cy * 47;
+        courtyard(rect, W, H, seed);
+        if (rr.type === 'start')
+            paradeFountain(rect, W / 2 - 110, H / 2 - 65, elapsed);
         drawTerrain(terrain(), rr.broken || 0, rect);
-        for (let x = 0; x < W; x += 32) {
-            stoneBlock(x, 0, 31, 27, 19);
-            stoneBlock(x, H - 30, 31, 29, 25);
-        }
-        for (let y = 28; y < H - 30; y += 24) {
-            stoneBlock(0, y, 35, 23, 15);
-            stoneBlock(W - 35, y, 35, 23, 15);
-        }
-        rect(0, 28, W, 14, '#242a5b');
-        rect(0, H - 35, W, 8, '#242a5b');
-        rect(35, 42, 7, H - 77, '#242a5b');
-        rect(W - 42, 42, 7, H - 77, '#242a5b');
-        rect(42, 42, W - 84, 3, '#34385a');
-        rect(42, H - 38, W - 84, 3, '#34385a');
-        rect(42, 42, 3, H - 80, '#34385a');
-        rect(W - 45, 42, 3, H - 80, '#34385a');
-        // Banners, pillars and flowing water are confined to the wall perimeter.
-        for (const x of [100, 220, W - 220, W - 100]) {
-            stoneBlock(x - 14, 4, 28, 30, 5);
-            rect(x - 9, 6, 18, 23, '#4c387b');
-            rect(x - 9, 6, 18, 2, '#e9ad74');
-            runeDiamond(x, 17, accent, 5);
-            rect(x - 7, 29, 14, 2, '#d59b71');
-        }
-        for (const [x, y] of [[22, 100], [W - 22, 100], [22, H - 94], [W - 22, H - 94]])
-            arcaneCrystal(x, y, 'cyan');
-        for (const side of [0, 1]) {
-            const x = side ? W - 35 : 5;
-            moonPool(x, 160, 29, 76);
-            for (let i = 0; i < 4; i++) {
-                const q = (elapsed * 1.6 + i * .25) % 1;
-                rect(x + 6 + i * 5, 165 + q * 56, 2, 8, '#87e7ff');
-            }
-            rect(x + 4, 229, 21, 2, '#8ee8f5');
-        }
-        for (const x of [100, W - 100]) {
-            rect(x - 12, 25, 24, 14, '#1a1f43');
-            rect(x - 9, 26, 18, 10, '#9b646a');
-            rect(x - 7, 24, 14, 6, '#f4af64');
-            for (let i = 0; i < 5; i++) {
-                const t = (elapsed * 3 + i * .23) % 1;
-                ember(x + (i - 2) * 3, 27 - t * 13, 2 + Math.floor((1 - t) * 2), FX_PALETTES.fuego);
-            }
-            rect(x - 2, 25, 4, 3, '#fff2bb');
-        }
-        for (const [x, y] of [[52, 58], [W - 55, 58], [52, H - 51], [W - 55, H - 51]])
-            for (let i = 0; i < 6; i++) {
-                const xx = x + (i % 3 - 1) * 5, yy = y + Math.floor(i / 3) * 8;
-                flowerSprite(xx, yy, i % 3 ? '#a878cb' : '#55c7c5');
-            }
+        battlements(rect, W, H, seed);
         if (rr.type === 'treasure' || rr.type === 'final') {
             ctx.save();
             ctx.globalAlpha = .17;
@@ -3633,7 +3587,9 @@ export const ready = (async () => {
             if (f.kind !== 'element_smoke' && lights.length < 5)
                 lights.push({ x: f.x, y: f.y, r: Math.max(80, f.rmax * 1.3), color: f.color || '#ad53ff', power: .6 * clamp(f.life / f.max, 0, 1) });
         if (zone === 'dungeon') {
-            const ambientLights = [{ x: 100, y: 30, r: 150, color: '#ff683f', power: .68 }, { x: W - 100, y: 30, r: 150, color: '#ff683f', power: .68 }, { x: 22, y: H - 94, r: 145, color: '#53dfff', power: .9 }, { x: W - 22, y: 100, r: 145, color: '#53dfff', power: .9 }, { x: player.x, y: player.y, r: 150, color: '#9eafff', power: .3 }];
+            const ambientLights = [{ x: player.x, y: player.y, r: 150, color: '#adbded', power: .28 }];
+            if (curRoom().type === 'start')
+                ambientLights.push({ x: W / 2 - 110, y: H / 2 - 65, r: 74, color: '#52e2e9', power: .54 });
             lights.push(...ambientLights.slice(0, 8 - lights.length));
         }
         if (zone !== 'dungeon') {
