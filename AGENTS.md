@@ -14,3 +14,7 @@ Antes de diseñar, programar o revisar una modificación gráfica con Three.js, 
 - Para experimentar con Three.js, trabajar en una rama de desarrollo separada y medir FPS, compatibilidad y claridad de efectos antes de publicar.
 - El laboratorio tester permanece separado del juego público y no modifica partidas normales.
 - Revisar la versión más reciente de cada rama antes de editar. Probar cambios y conservar respaldos. Publicar en main solo cuando corresponda.
+
+## Publicación de Elementum
+
+Al terminar cada versión, publicar la edición normal en main y la edición de laboratorio en tester. Verificar ambos commits en GitHub.

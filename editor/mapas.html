@@ -1,0 +1,45 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Elementum · Editor de salas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10161c;color:#eee9da;font:15px system-ui}main{max-width:1260px;margin:auto;padding:32px}header,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #40504d;margin-bottom:24px;padding-bottom:16px}h1{font:600 32px Georgia;margin:0}h2{font-size:15px;margin-top:24px}section,aside{background:#19232a;padding:20px;border:1px solid #35433e;border-radius:10px}.layout{display:grid;grid-template-columns:230px 1fr;gap:16px}input,select,button{background:#24323a;border:1px solid #50615f;color:inherit;padding:9px 12px;border-radius:5px;font:inherit}button{cursor:pointer}button[aria-pressed=true],.primary{background:#b4dfbc;color:#14251e}label{display:block;margin:10px 0}aside input,aside select{width:100%;margin-top:5px}canvas{width:100%;height:auto;display:block;touch-action:none;image-rendering:pixelated;background:#111923;margin:18px 0}small,p{color:#bbcac4}#msg{min-height:1.5em;color:#ffdb97}.tools{display:flex;flex-wrap:wrap;gap:5px}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ffd391}@media(max-width:750px){main{padding:10px}.layout{grid-template-columns:1fr}}
+</style>
+<main><header><h1>Editor de salas</h1><div class="bar"><button id="test">Probar esta sala</button><button id="save" class="primary">Guardar mapas</button></div></header>
+<div class="layout"><aside><label>Biblioteca<select id="list"></select></label><div class="bar"><button id="add">Nueva</button><button id="del">Eliminar</button></div><h2>Propiedades</h2><label>Nombre<input id="name"></label><label>Probabilidad por sala (%)<input type="number" id="chance" min="0" max="100" step="any"></label><h2>Puertas compatibles</h2><p id="fit"></p><p id="remainder"></p><button id="sample">Probar distribución</button></aside>
+<section><div class="tools" id="tools"></div><canvas width="816" height="432" id="grid" aria-label="Cuadrícula de 17 por 9 casillas"></canvas><small>Arrastrá para pintar. Usá Suelo para borrar. Cada grupo de puertas indicado comparte una zona transitable. Podés pintar sobre cualquier casilla.</small><p id="msg" role="status"></p></section></div></main>
+<script type="module">
+import {drawTerrain,inspectMap} from '/dist/room-terrain.js';
+const $=id=>document.getElementById(id),grid=$('grid'),ctx=grid.getContext('2d');
+const fresh=()=>({name:'Nueva sala',chance:0,tiles:'.'.repeat(153)});
+const maps=await (await fetch('/maps')).json();if(!maps.length)maps.push(fresh());
+let selected=0,brush='#',dirty=false,painting=false;
+const kinds={j:'jar',b:'barrel',a:'shrub',f:'flowers'};
+function refresh(){
+  const m=maps[selected];$('list').replaceChildren(...maps.map((v,i)=>new Option(v.name,i)));$('list').value=selected;
+  $('name').value=m.name;$('chance').value=m.chance;
+  document.getElementById('remainder').textContent='Solo compiten los mapas compatibles. Si suman más del 100 %, se reparte según su peso. El resto corresponde a salas procedimentales.';
+  const names={n:'Arriba',s:'Abajo',w:'Izquierda',e:'Derecha'};
+  const groups=inspectMap(m.tiles).filter(g=>g.doors.length);
+  $('fit').textContent=groups.length?groups.map(g=>g.doors.map(k=>names[k]).join(' + ')).join('  /  '):'Sin puertas disponibles. Solo vista previa.';
+  const holes=new Set(),props=[];
+  for(let i=0;i<153;i++){
+    const x=i%17,y=Math.floor(i/17),c=m.tiles[i];
+    ctx.fillStyle=(x+y)%2?'#25313d':'#283541';ctx.fillRect(x*48,y*48,47,47);
+    if(c==='#')holes.add(i);else if(kinds[c])props.push({id:props.length,kind:kinds[c],x:72+x*48+24,y:84+y*48+28});
+  }
+  drawTerrain({holes,props},0,(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x-72,y-84,w,h);});
+}
+function change(){dirty=true;$('msg').textContent='Cambios sin guardar';refresh();}
+for(const [id,title] of Object.entries({'.':'Suelo','#':'Abismo',j:'Pila de balas',b:'Caja de suministros',a:'Escudo',f:'Estandarte'})){
+ const b=document.createElement('button');b.textContent=title;b.setAttribute('aria-pressed',String(id===brush));b.onclick=()=>{brush=id;for(const btn of $('tools').children)btn.setAttribute('aria-pressed',String(btn===b));};$('tools').append(b);
+}
+function paint(e){const r=grid.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*17/r.width),y=Math.floor((e.clientY-r.top)*9/r.height);
+ if(x<0||x>=17||y<0||y>=9)return;
+ const m=maps[selected],i=y*17+x;if(m.tiles[i]===brush)return;m.tiles=m.tiles.slice(0,i)+brush+m.tiles.slice(i+1);change();}
+grid.onpointerdown=e=>{painting=true;grid.setPointerCapture(e.pointerId);paint(e);};grid.onpointermove=e=>{if(painting)paint(e);};grid.onlostpointercapture=()=>painting=false;
+$('list').onchange=e=>{selected=Number(e.target.value);refresh();};$('name').onchange=e=>{maps[selected].name=e.target.value.trim();change();};$('chance').onchange=e=>{maps[selected].chance=Number(e.target.value);change();};
+$('add').onclick=()=>{maps.push(fresh());selected=maps.length-1;change();};$('del').onclick=()=>{if(confirm('¿Eliminar esta sala de la biblioteca?')){maps.splice(selected,1);if(!maps.length)maps.push(fresh());selected=0;change();}};
+async function save(){try{const r=await fetch('/maps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(maps)});$('msg').textContent=await r.text();if(r.ok)dirty=false;return r.ok;}catch{$('msg').textContent='No se pudo guardar. Comprobá que el editor siga abierto.';return false;}}
+$('save').onclick=save;
+async function play(url){const tab=window.open('about:blank');if(await save()){if(tab)tab.location=url;else location.href=url;}else tab?.close();}
+$('test').onclick=()=>play('/jugar?sala='+selected);$('sample').onclick=()=>play('/jugar');
+onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue='';}};refresh();
+</script></html>
