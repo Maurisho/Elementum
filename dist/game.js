@@ -10,7 +10,7 @@ import { drawHeroSprite } from './hero-sprites.js';
 export const ready = (async () => {
     const canvas = document.getElementById('game'), ctx = await createRenderer(canvas);
     ctx.imageSmoothingEnabled = false;
-    await ctx.loadHeroSheet(new URL('../assets/hero-actions.png', import.meta.url).href);
+    await ctx.loadHeroSheet(new URL('../assets/hero-compass.png', import.meta.url).href);
     const W = canvas.width, H = canvas.height, tile = 48, keys = {};
     await ctx.loadHeroSheet(new URL('../assets/decoraciones/nocturna.png', import.meta.url).href, 'floorSheet');
     const [north, south, west, east, fountain, shieldDecoration] = await Promise.all(['norte', 'sur', 'oeste', 'este', 'fuente', 'escudo'].map(name => loadDecoration(ctx, name)));
