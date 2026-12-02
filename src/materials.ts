@@ -1,6 +1,11 @@
 export const MATERIALS = {
-  ingot: {name:'Lingote de hierro', description:'Barra de hierro refinado.'},
-  branch: {name:'Rama', description:'Rama de madera con hojas.'},
+  supreme: {name:'Gema Suprema',description:'Recurso del jefe del Bastión.',palette:['#123929','#289747','#75dc65','#c9ffd8']},
+  shard_fuego: {name:'Esquirla Volcánica',description:'Catalizador de fuego para armas.',palette:['#46141a','#932137','#ee5232','#ffb954']},
+  shard_agua: {name:'Esquirla Oceánica',description:'Catalizador de agua para armas.',palette:['#122758','#164ba1','#228ee0','#a0f4ff']},
+  shard_tierra: {name:'Esquirla Rocosa',description:'Catalizador de tierra para armas.',palette:['#362220','#683a28','#b57437','#f7b76c']},
+  shard_aire: {name:'Esquirla Ventosa',description:'Catalizador de aire para armas.',palette:['#142e24','#205738','#40a341','#a2ef83']},
+  ingot: {name:'Hierro', description:'Barra de hierro refinado.'},
+  branch: {name:'Rama Bastionaria', description:'Rama de madera con hojas.'},
 };
 
 export function materialSprite(type:string){
@@ -33,6 +38,23 @@ export function materialSprite(type:string){
     for(const points of [[[3,7],[6,7],[8,10],[5,9]],[[4,10],[8,10],[6,12],[3,11]],[[9,9],[9,6],[11,5],[11,8]],[[12,2],[15,3],[16,6],[13,5]],[[19,15],[21,13],[23,15]],[[17,17],[19,17],[20,20],[18,19]]]){
       paint('#354d3d',points);
       const [x,y]=points[0];pixels[y][x]='#54705a';
+    }
+  }
+  const colors=MATERIALS[type]?.palette;
+  if(colors){
+    const [shadow,mid,light,shine]=colors;
+    if(type==='supreme'){
+      paint('#101820',[[4,5],[11,1],[18,3],[23,10],[21,18],[15,23],[7,22],[2,16],[1,10]]);
+      paint(shadow,[[5,5],[11,2],[18,4],[22,10],[20,18],[15,22],[7,21],[3,16],[2,10]]);
+      paint(mid,[[5,5],[11,2],[18,4],[22,10],[18,15],[14,20],[8,20],[3,15],[2,10]]);
+      paint(light,[[11,3],[17,5],[20,10],[15,10],[12,12],[8,19],[9,12],[3,11],[6,6]]);
+      paint(shine,[[11,4],[15,4],[11,7],[7,7],[4,11],[5,7]]);
+    }else{
+      paint('#101820',[[3,18],[5,12],[15,2],[19,3],[22,10],[20,17],[12,22],[4,22]]);
+      paint(shadow,[[4,18],[6,12],[16,3],[18,4],[21,10],[19,16],[12,21],[5,21]]);
+      paint(mid,[[5,18],[7,12],[16,3],[17,9],[13,16],[7,21]]);
+      paint(light,[[7,13],[15,5],[14,10],[10,15],[6,19]]);
+      paint(shine,[[9,11],[15,5],[14,8],[9,13]]);
     }
   }
   return pixels;

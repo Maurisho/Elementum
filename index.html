@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elementum — Prototipo 0.29 · Arcane Interface + Bastión tester</title>
+<title>Elementum — Prototipo 0.30 · Forja del Bastión tester</title>
 <style>
   :root { color-scheme: dark; --gold:#e7bd72; --panel:#171b20; }
   * { box-sizing:border-box }
@@ -235,11 +235,15 @@ body.immersive{overflow:hidden}body.immersive>header,body.immersive>#bottom{disp
 @media(min-width:1000px){.vault-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:680px){.vault-layout{grid-template-columns:1fr 1fr}.character-pane{grid-column:1/-1;grid-row:2}.character-grid{max-width:340px;margin:auto}.character-art{max-height:130px}.decode-layout,.control-list{grid-template-columns:1fr}#mdl.trade-panel{max-height:96%}}
 
+.forge-fields,.forge-recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}
+.forge-fields label{display:grid;gap:6px;color:#ddd5c5}.forge-fields label:has(input){display:flex;align-items:center}
+.forge-fields select{width:100%;padding:8px;color:#f2e7d4;background:#182139;border:1px solid #495675;border-radius:4px}
+.forge-recipes p{font-size:.84rem;margin:6px 0}.forge-recipes button{margin-top:5px}
 </style>
 </head>
 <body>
 <header>
-  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.29 · Arcane Interface + Bastión tester · Online beta</div></div>
+  <div><h1>ELEMENTUM</h1><div class="sub">Prototipo jugable · Versión 0.30 · Forja del Bastión tester · Online beta</div></div>
   <button id="fs">⛶ Pantalla completa</button></header>
 <div id="game-wrap"><div id="three-load" role="status" style="position:absolute;inset:0;display:grid;place-content:center;z-index:100;background:#171d20;color:#e7bd72;text-align:center;padding:24px">Inicializando motor Three.js…</div>
 <canvas id="game" width="960" height="600" aria-label="Juego Elementum"></canvas>
