@@ -5,7 +5,8 @@ export function drawHeroSprite(renderer, x, y, faceX, faceY, moving, time, attac
   const direction = (Math.round(Math.atan2(faceY, faceX) / (Math.PI / 4)) + 8) % 8;
   const attacking = attackFrame >= 0;
   const cardinal = Math.abs(faceX) > Math.abs(faceY) ? (faceX < 0 ? 4 : 0) : (faceY < 0 ? 6 : 2);
-  const row = attacking ? 8 : moving ? cardinal : direction;
+  const idleDirection = direction === 5 || direction === 7 ? 6 : direction;
+  const row = attacking ? 8 : moving ? cardinal : idleDirection;
   const column = attacking ? attackFrame : moving ? 4 + Math.floor(time / RUN_SECONDS) % 8 : Math.floor(time / 0.22) % 4;
 
   renderer.save();
