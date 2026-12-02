@@ -806,6 +806,7 @@ export const ready=(async () => {
     unico:{n:'Único',c:'#f0d24a',k:5},legendario:{n:'Legendario',c:'#e5483e',k:6}};
   // Piezas de armadura: `spec` = estadística específica de la pieza (siempre aparece, se suma a las genéricas).
   const GEAR=ARMOR;
+  const BAG_MAX=23; // La celda de consumibles se reserva aparte.
   const STAT_LBL={ms:'Vel. de movimiento',as:'Vel. de ataque',reach:'Alcance',crit:'Prob. crítico',critPower:'Daño crítico',pspd:'Vel. de proyectil'};
   const rnd=(a,b)=>a+Math.random()*(b-a);
   const pickN=(arr,n)=>arr.slice().sort(()=>Math.random()-.5).slice(0,n);
