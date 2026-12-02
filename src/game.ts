@@ -1191,7 +1191,7 @@ export const ready=(async () => {
       ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,20-hop*.2,7,0,0,Math.PI*2);ctx.fill();
       ctx.save();ctx.translate(x,y-hop+(1-sy)*10);ctx.rotate(!r.jump&&q<.62?(q/.62)*Math.PI*2*(r.x<0?-1:1):0);ctx.scale(1,sy);
       heroSprite(0,0);ctx.restore();return;}
-    ctx.fillStyle='#101615';ctx.beginPath();ctx.ellipse(x,y+12,20,7,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#10151c42';ctx.beginPath();ctx.ellipse(x,y+10,15,5,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#10151c50';ctx.beginPath();ctx.ellipse(x,y+10,10,3,0,0,Math.PI*2);ctx.fill();
     const hop=spellMotion?.a.kind==='leap'?Math.sin(spellMotion.t/spellMotion.duration*Math.PI)*48:0;
     const flashState=ctx.beginHitFlash(flash);
     heroSprite(x,y-hop);

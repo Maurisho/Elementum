@@ -3314,9 +3314,13 @@ export const ready = (async () => {
             ctx.restore();
             return;
         }
-        ctx.fillStyle = '#101615';
+        ctx.fillStyle = '#10151c42';
         ctx.beginPath();
-        ctx.ellipse(x, y + 12, 20, 7, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, y + 10, 15, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#10151c50';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 10, 10, 3, 0, 0, Math.PI * 2);
         ctx.fill();
         const hop = spellMotion?.a.kind === 'leap' ? Math.sin(spellMotion.t / spellMotion.duration * Math.PI) * 48 : 0;
         const flashState = ctx.beginHitFlash(flash);

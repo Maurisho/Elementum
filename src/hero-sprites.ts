@@ -1,12 +1,12 @@
 const SIZE = 48;
-const WALK_SECONDS = 0.09;
+const RUN_SECONDS = 0.07;
 
 export function drawHeroSprite(renderer, x, y, faceX, faceY, moving, time, attackFrame = -1) {
   const direction = (Math.round(Math.atan2(faceY, faceX) / (Math.PI / 4)) + 8) % 8;
   const attacking = attackFrame >= 0;
   const cardinal = Math.abs(faceX) > Math.abs(faceY) ? (faceX < 0 ? 4 : 0) : (faceY < 0 ? 6 : 2);
   const row = attacking ? 8 : moving ? cardinal : direction;
-  const column = attacking ? attackFrame : moving ? 4 + Math.floor(time / WALK_SECONDS) % 8 : Math.floor(time / 0.22) % 4;
+  const column = attacking ? attackFrame : moving ? 4 + Math.floor(time / RUN_SECONDS) % 8 : Math.floor(time / 0.22) % 4;
 
   renderer.save();
   renderer.translate(Math.round(x), Math.round(y) + 12);
