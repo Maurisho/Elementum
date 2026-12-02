@@ -1,3 +1,4 @@
+import {MATERIALS, materialSprite} from './materials.js';
 import {courtyard,battlements,paradeFountain} from './bastion.js';
 // @ts-nocheck — original simulation migrated incrementally.
 
@@ -275,7 +276,7 @@ export const ready=(async () => {
   const clickA=fn=>{$('info').onclick=e=>{const t=e.target.closest('[data-a]');if(t){const[k,i]=t.dataset.a.split(':');fn(k,+i);}};};
   // Three-column inventory: container, equipment, player. Selection and drag share atomic transfer rules.
   let tradeSelection=null,tradeDrag=null;
-  function equipSlotFor(it,target){if(!it||it.slot==='scroll'||it.potion)return null;const ring=['anillo1','anillo2'].includes(it.slot);return target?(ring&&['anillo1','anillo2'].includes(target)||target===it.slot?target:null):ring?(!equip.anillo1?'anillo1':!equip.anillo2?'anillo2':it.slot):it.slot;}
+  function equipSlotFor(it,target){if(!it||it.slot==='scroll'||it.slot==='material'||it.potion)return null;const ring=['anillo1','anillo2'].includes(it.slot);return target?(ring&&['anillo1','anillo2'].includes(target)||target===it.slot?target:null):ring?(!equip.anillo1?'anillo1':!equip.anillo2?'anillo2':it.slot):it.slot;}
   function transferItem(from,index,to,target=null){
     if(from===to||!['bag','chest','eq'].includes(from)||!['bag','chest','eq'].includes(to))return false;
     const source=from==='eq'?equip:from==='bag'?bag:chest,dest=to==='eq'?equip:to==='bag'?bag:chest,it=source[index];if(!it)return false;
@@ -730,6 +731,11 @@ export const ready=(async () => {
   // Drop de PRUEBA: solo piezas dropeables (no amuletos ni anillos), solo comunes.
   function dropLoot(x,y){
     const tier=room<3?1:room<6?2:3;
+    if(Math.random()<.30){
+      const type=Math.random()<.5?'ingot':'branch';
+      loot.push({x,y,item:{id:++itemId,slot:'material',type,name:MATERIALS[type].name,rarity:'comun',tier:1,st:{}}});
+      return;
+    }
     loot.push({x,y,item:genItem(pickN(['arma',...Object.keys(GEAR)],1)[0],tier)});
   }
   // Totales del equipo equipado (se recalculan al cambiar equipo/nivel). Vida máxima = base por nivel + equipo.
@@ -781,7 +787,8 @@ export const ready=(async () => {
   // Sprites originales de 24x24 inspirados en la referencia: contorno, sombra y brillo.
   const PIX_SIZE=24,ART={};
   function itemSprite(key){
-    if(ART[key])return ART[key];const a=Array.from({length:24},()=>Array(24).fill(null));
+    if(ART[key])return ART[key];
+    if(Object.hasOwn(MATERIALS,key))return ART[key]=materialSprite(key);const a=Array.from({length:24},()=>Array(24).fill(null));
     const set=(x,y,c)=>{if(x>=0&&x<24&&y>=0&&y<24)a[y][x]=c;};
     const R=(x,y,w,h,c)=>{for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)set(i,j,c);};
     const P=(pts,c)=>{for(let y=0;y<24;y++)for(let x=0;x<24;x++){let inP=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [xi,yi]=pts[i],[xj,yj]=pts[j];if((yi>y+.5)!==(yj>y+.5)&&x+.5<(xj-xi)*(y+.5-yi)/(yj-yi)+xi)inP=!inP;}if(inP)set(x,y,c);}};
@@ -812,7 +819,7 @@ export const ready=(async () => {
     ART[key]=a;return a;
   }
   function pixelIcon(key,size=40){const a=itemSprite(key);let cells='';for(let j=0;j<24;j++){for(let i=0;i<24;){const c=a[j][i];if(!c){i++;continue;}let k=i+1;while(k<24&&a[j][k]===c)k++;cells+='<rect x="'+i+'" y="'+j+'" width="'+(k-i)+'" height="1" fill="'+c+'"/>';i=k;}}return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" shape-rendering="crispEdges" style="flex:none">'+cells+'</svg>';}
-  const slotIcon=(slot,type)=>pixelIcon(slot==='arma'?(type||'espada_corta'):slot==='anillo2'?'anillo1':slot);
+  const slotIcon=(slot,type)=>pixelIcon(slot==='material'?type:slot==='arma'?(type||'espada_corta'):slot==='anillo2'?'anillo1':slot);
   const itemIcon=it=>it.potion?pixelIcon('potion'):it.slot==='scroll'?pixelIcon('scroll_'+SPELLS[it.spell].element):slotIcon(it.slot,it.type);
   const STAT_ART={level:['★','#e7bd72'],hp:['♥','#f08683'],mana:['✦','#7aa8f4'],dmg:['⚔','#efc48b'],as:['»','#e4c080'],crit:['✹','#f3ac6f'],reach:['↔','#92cddd'],pspd:['➜','#b1c6e8'],ms:['➤','#9bdaae'],edmg:['✧','#e7bd72'],res:['⛨','#a9b5d3'],cd:['◷','#b5c5df'],type:['◈','#c3b9a2']};
   const statMark=(k,c)=>{const v=STAT_ART[k]||STAT_ART.type;return '<i class="statglyph" aria-hidden="true" style="color:'+(c||v[1])+'">'+v[0]+'</i>';};
@@ -833,6 +840,7 @@ export const ready=(async () => {
   function tipHtml(it){if(it.shopPrice!=null){const item={...it};delete item.shopPrice;return tipHtml(item)+'<div class="tipdesc">'+escHtml(it.shopAction)+' · '+it.shopPrice+' oro</div>';}
     if(it.spellTip)return spellTip(it.spell,it.tier,false);
     if(it.slot==='scroll')return spellTip(it.spell,it.tier,true)+(it.run?'<div class="tipdesc">⚑ Se pierde al morir.</div>':'');
+    if(it.slot==='material')return tipHeader(itemIcon(it),it.name,'Material común',RARITY.comun.c)+'<div class="tipdesc">'+escHtml(MATERIALS[it.type].description)+(it.run?' Se pierde al morir.':'')+'</div>';
     const rarity=RARITY[it.rarity],w=WEAPONS[it.type];let base=[],bonus=[];
     if(w){base.push(tipRow('dmg','Daño base',w.dmg),tipRow('crit','Crítico base',Math.round(w.crit*100)+'%'),tipRow('type','Tipo',w.hands===1?'Una mano':'Dos manos'));}
     for(const [k,v] of Object.entries(it.st||{})){if(k==='edmg'||k==='res'){for(const [e,n] of Object.entries(v))bonus.push(tipRow(k,(k==='edmg'?'Daño de ':'Resist. a ')+ELEMS[e].n,pct(n),ELEMS[e].c));}else bonus.push(tipRow(k,k==='hp'?'Vitalidad':STAT_LBL[k]||k,k==='hp'?'+'+v:pct(v)));}
@@ -854,7 +862,7 @@ export const ready=(async () => {
     ?'<div class="cell'+(it.run?' run':'')+'" data-a="'+act+'" data-tip="'+tipRegister(price!=null?{...it,shopPrice:price,shopAction:act.startsWith('buy:')?'Comprar':'Vender'}:it)+'" tabindex="0" aria-label="'+escHtml(it.name)+'" style="border-color:'+RARITY[it.slot==='scroll'?'comun':it.rarity].c+';color:'+RARITY[it.slot==='scroll'?'comun':it.rarity].c+'">'+itemIcon(it)+'</div>'
     :'<div class="cell empty" aria-label="'+escHtml(empty||'Vacío')+'">'+(empty?'📜':'')+'</div>';
   function equipFrom(i){
-    const it=bag[i];if(!it)return;if(it.slot==='scroll')return note('Aprendé el pergamino con el elementalista');
+    const it=bag[i];if(!it)return;if(it.slot==='material')return note('Este material se guarda en la mochila.');if(it.slot==='scroll')return note('Aprendé el pergamino con el elementalista');
     if(it.slot==='mano2'&&WEAPONS[equip.arma.type].hands===2)return note('Tu arma es de 2 manos: no podés usar escudo');
     if(it.slot==='arma'&&WEAPONS[it.type].hands===2&&equip.mano2){   // 2 manos: libera la mano izquierda
       if(bag.length>=BAG_MAX)return note('Mochila llena');bag.push(equip.mano2);equip.mano2=null;}
@@ -1260,7 +1268,7 @@ export const ready=(async () => {
     if(zone==='dungeon'&&curRoom().type==='start'){ctx.save();ctx.globalAlpha=.38;for(let i=0;i<36;i++){const a=i*Math.PI/18;rect(W/2+Math.cos(a)*36,H/2+Math.sin(a)*36,3,2,'#ad53ff');}runeDiamond(W/2,H/2,'#7c5cbd',12);ctx.restore();}
     ctx.impacts.drawFloor(ctx);drawMagicLight();drawSpellWorld();for(const f of fx)drawPixelSpellFx(f);
     ctx.globalAlpha=1;
-    for(const l of loot){const yy=l.y+Math.sin(elapsed*4)*2;worldSprite(l.item.slot==='scroll'?'scroll_'+SPELLS[l.item.spell].element:l.item.slot==='arma'?l.item.type:l.item.slot==='anillo2'?'anillo1':l.item.slot,l.x,yy,0,.8);}
+    for(const l of loot){const yy=l.y+Math.sin(elapsed*4)*2;worldSprite(l.item.slot==='scroll'?'scroll_'+SPELLS[l.item.spell].element:['arma','material'].includes(l.item.slot)?l.item.type:l.item.slot==='anillo2'?'anillo1':l.item.slot,l.x,yy,0,.8);}
     if(coopMode&&!coopHost){const alpha=1-Math.exp(-coopRenderDt*18);for(const e of enemies){const p=coopEnemyVisual.get(e.netId);if(p){p.x+=(e.x-p.x)*alpha;p.y+=(e.y-p.y)*alpha;drawEnemy({...e,x:p.x,y:p.y});}else drawEnemy(e);}}else enemies.forEach(drawEnemy);drawCoopPeers();drawPlayer();
     for(const p of projectiles){if(p.spell){drawMagicProjectile(p);}else if(p.magic){for(let i=0;i<5;i++)rect(p.x-p.vx*.006*i,p.y-p.vy*.006*i,4,4,p.element?ELEMS[p.element].c:i<2?'#ffffff':'#c3d4eb');}else if(p.arrow){drawArrow(p.x,p.y,Math.atan2(p.vy,p.vx),p.element?ELEMS[p.element].c:'#c1d5df');if(p.perfect){const a=Math.atan2(p.vy,p.vx);rect(p.x-Math.cos(a)*7,p.y-Math.sin(a)*7,2,2,'#f4cb70');}}else rect(p.x-3,p.y-3,6,6,p.element?ELEMS[p.element].c:'#f2dca0');}
     for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);rect(p.x,p.y,p.size,p.size,p.color);}
@@ -1307,8 +1315,8 @@ export const ready=(async () => {
     const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
     if(!integer(v.level,1,MAXLVL)||!['xp','gold','stash','potions','wLv','itemId'].every(k=>integer(v[k],0,1e9)))throw Error('Guardado inválido.');
     if(!Array.isArray(v.bag)||v.bag.length>BAG_MAX||!Array.isArray(v.chest)||v.chest.length>CHEST_MAX||!v.equip||!v.equip.arma||!WEAPONS[v.equip.arma.type])throw Error('Inventario incompatible.');
-    const allowedSlots=new Set(['arma',...Object.keys(GEAR),'scroll']);
-    const validItem=it=>!!it&&allowedSlots.has(it.slot)&&Object.hasOwn(RARITY,it.rarity)&&integer(it.tier,1,5)&&typeof it.name==='string'&&it.name.length<=150&&it.st&&typeof it.st==='object'&&!it.run&&(it.slot!=='arma'||Object.hasOwn(WEAPONS,it.type))&&(it.slot!=='scroll'||Object.hasOwn(SPELLS,it.spell));
+    const allowedSlots=new Set(['arma',...Object.keys(GEAR),'scroll','material']);
+    const validItem=it=>!!it&&allowedSlots.has(it.slot)&&Object.hasOwn(RARITY,it.rarity)&&integer(it.tier,1,5)&&typeof it.name==='string'&&it.name.length<=150&&it.st&&typeof it.st==='object'&&!it.run&&(it.slot!=='arma'||Object.hasOwn(WEAPONS,it.type))&&(it.slot!=='scroll'||Object.hasOwn(SPELLS,it.spell))&&(it.slot!=='material'||Object.hasOwn(MATERIALS,it.type));
     if(![...v.bag,...v.chest,...Object.values(v.equip).filter(Boolean)].every(validItem)||Object.keys(v.equip).some(k=>k!=='arma'&&!Object.hasOwn(GEAR,k)))throw Error('Objetos incompatibles.');
     if(!v.el||!Object.keys(ELEMS).every(k=>integer(v.el[k],0,10))||!Array.isArray(v.elems)||v.elems.length!==2||v.elems.some(k=>k!==null&&!Object.hasOwn(ELEMS,k)))throw Error('Elementos incompatibles.');
     if(!v.learned||Object.entries(v.learned).some(([k,n])=>!Object.hasOwn(SPELLS,k)||!integer(n,1,5))||!Array.isArray(v.spellSlots)||v.spellSlots.length!==5||v.spellSlots.some(k=>k!==null&&!Object.hasOwn(v.learned,k)))throw Error('Hechizos incompatibles.');
